@@ -3367,7 +3367,7 @@ int aicwf_dpd_result_write_8800dc(void *buf, int buf_len)
     len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", aic_fw_path, FW_DPDRESULT_NAME_8800DC);
     //AICWFDBG(LOGINFO, "%s\n", path);
 
-    fp = filp_open(path, O_RDWR | O_CREAT, 0644);
+    fp = aicwf_fw_open(path, O_RDWR | O_CREAT, 0644);
     if (IS_ERR(fp)) {
         AICWFDBG(LOGINFO, "fp open fial\n");
 		__putname(path);

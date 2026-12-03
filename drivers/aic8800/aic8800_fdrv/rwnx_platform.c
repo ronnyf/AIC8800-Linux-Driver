@@ -12,6 +12,9 @@
 #include <linux/firmware.h>
 #include <linux/delay.h>
 #include <linux/vmalloc.h>
+#include <linux/fs.h>
+#include <linux/fs_struct.h>
+#include <linux/sched/task.h>
 
 #include "rwnx_platform.h"
 #include "reg_access.h"
@@ -590,6 +593,31 @@ static int rwnx_plat_bin_fw_upload(struct rwnx_plat *rwnx_plat, u8* fw_addr,
 #define MD5(x) x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10],x[11],x[12],x[13],x[14],x[15]
 #define MD5PINRT "file md5:%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x\r\n"
 
+/**
+ * aicwf_fw_open() - open a file relative to the initial userspace root
+ * @path: firmware, configuration, or calibration file path
+ * @flags: file open flags
+ * @mode: requested creation permissions
+ *
+ * Return: an open file or an error pointer.
+ */
+struct file *aicwf_fw_open(const char *path, int flags, umode_t mode)
+{
+	struct path root;
+	struct file *file;
+
+#ifdef scoped_with_init_fs
+	get_fs_root(userspace_init_fs, &root);
+#else
+	task_lock(&init_task);
+	get_fs_root(init_task.fs, &root);
+	task_unlock(&init_task);
+#endif
+	file = file_open_root(&root, path, flags, mode);
+	path_put(&root);
+	return file;
+}
+
 static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *device)
 {
 
@@ -665,7 +693,7 @@ static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *dev
     AICWFDBG(LOGINFO, "%s :firmware path = %s  \n", __func__, path);
 
     /* open the firmware file */
-    fp = filp_open(path, O_RDONLY, 0);
+    fp = aicwf_fw_open(path, O_RDONLY, 0);
     if (IS_ERR_OR_NULL(fp)) {
         AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
         *fw_buf = NULL;
@@ -871,7 +899,7 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name,
 
 
         /* open the firmware file */
-        fp=filp_open(path, O_RDONLY, 0);
+        fp=aicwf_fw_open(path, O_RDONLY, 0);
         if(IS_ERR(fp) || (!fp)){
  	        AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
                 if(IS_ERR(fp))
@@ -1558,7 +1586,7 @@ int is_file_exist(char* name)
 
     len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", aic_fw_path, name);
 
-    fp = filp_open(path, O_RDONLY, 0);
+    fp = aicwf_fw_open(path, O_RDONLY, 0);
     if (IS_ERR(fp)) {
         __putname(path);
         fp = NULL;
