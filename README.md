@@ -89,7 +89,8 @@ two key commands above. Also replace `SigLevel = Optional TrustAll` with
 `SigLevel = Required DatabaseRequired`.
 
 The key expires 2028-12-26. Run the key commands again after a renewal or
-rotation, else `pacman -Syu` fails once the old key expires or is replaced.
+rotation, else `pacman -Syu` fails. If the old key already expired, first run
+`sudo pacman-key --delete 959B98E20B0CDAC58A2148E300D629B5FB194F39`.
 
 > Packages and the repository database are PGP signed with the key above. Note
 > that a signature does not prove who runs the pipeline: it only means the

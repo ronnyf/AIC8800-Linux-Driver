@@ -176,7 +176,6 @@ cat > late.sh <<EOF
 . /common.sh
 expire
 sync_ok SYNCED-AFTER-EXPIRY
-trust; sync_ok RERUN-OK
 pacman-key --delete $FPR; trust; sync_ok DELETE-OK
 EOF
 # renewal picked up before expiry
@@ -185,7 +184,6 @@ cat > early.sh <<EOF
 trust; [ \$(date +%s) -lt $EXP ] && echo RENEWED-IN-TIME
 expire
 sync_ok RERUN-OK
-pacman-key --delete $FPR; trust; sync_ok DELETE-OK
 EOF
 expiry() { # <script> <log>
   docker run --rm -v "$D/repo/x86_64:/repo:ro" -v "$D/expiring.asc:/key.asc:ro" \
@@ -195,14 +193,13 @@ expiry() { # <script> <log>
 expiry late.sh late.log & expiry early.sh early.log & wait
 has() { grep -qx "$1" "$2"; }
 for w in late early; do
-  cp $w.log log
-  has SYNCED-WHILE-VALID log || bad "$w: no sync while key valid"
-  has DELETE-OK log && ok "$w renewal: delete, add, lsign restores sync" || bad "$w renewal: delete, add, lsign"
-  has RERUN-OK log && ok "$w renewal: add, lsign alone works" || echo "NOTE $w renewal: add, lsign alone fails" | tee -a notes
+  cp $w.log log; has SYNCED-WHILE-VALID log || bad "$w: no sync while key valid"
 done
 has SYNCED-AFTER-EXPIRY late.log && bad 'expiry: sync still works after expiry' || ok 'expired key breaks sync'
-has RENEWED-IN-TIME early.log || bad 'early: renewal ran after expiry'
-[ -s notes ] && RESULTS+=$(tr '\n' ';' < notes)
+cp late.log log
+has DELETE-OK log && ok 'late renewal: delete, add, lsign restores sync' || bad 'late renewal'
+cp early.log log
+has RENEWED-IN-TIME log && has RERUN-OK log && ok 'early renewal: add, lsign is enough' || bad 'early renewal'
 
 note notice "$RESULTS"
 echo "FAIL=$FAIL"
