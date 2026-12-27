@@ -13,9 +13,14 @@ mkdir -p "$D/scripts" "$D/repo/x86_64"
 cp "$SRC/scripts/pacman-smoke.sh" "$D/scripts/"
 cd "$D" || exit 2
 
-FAIL=0
-ok()  { echo "PASS $1"; }
-bad() { echo "FAIL $1"; FAIL=1; tail -n 15 log; }
+FAIL=0 RESULTS=
+# annotations: CI logs are not always readable
+note() { [ -z "${GITHUB_ACTIONS:-}" ] || echo "::$1 title=pacman test::$2"; }
+ok()  { echo "PASS $1"; RESULTS+="PASS $1; "; }
+bad() {
+  echo "FAIL $1"; FAIL=1; RESULTS+="FAIL $1; "; tail -n 15 log
+  note error "$1: $(tail -n 6 log | tr '\n' ' ')"
+}
 expect() { local n=$1; shift; if "$@" >log 2>&1; then ok "$n"; else bad "$n"; fi; }
 refuse() { # <name> <expected-error-regex> <cmd...>
   local n=$1 pat=$2; shift 2
@@ -74,17 +79,48 @@ sed 's/allow-preset-passphrase\\n//' build.sh > noallow.sh
 refuse 'rejected passphrase preset fails' 'passphrase preset failed' bash -e noallow.sh
 rm -rf repo; cp -R repo.good repo
 
-smoke() { # <repo-dir>; pacman sandbox breaks under amd64 emulation
+# pacman sandbox breaks under amd64 emulation
+NOSB="sed -i 's/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf"
+smoke() { # <repo-dir>
   docker run --rm -v "$1:/repo:ro" -v "$D/aic8800-key.asc:/key.asc:ro" \
     -v "$D/scripts/pacman-smoke.sh:/opt/s.sh:ro" archlinux:base bash -c \
-    "sed -i 's/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf; bash /opt/s.sh /key.asc file:///repo aic8800 $FPR"
+    "$NOSB; bash /opt/s.sh /key.asc file:///repo aic8800 $FPR"
 }
+REAL=1
+for f in db.sig files.sig; do
+  [ -f "repo/x86_64/aic8800.$f" ] && [ ! -L "repo/x86_64/aic8800.$f" ] || REAL=0
+done
+[ "$REAL" = 1 ] && ok 'db.sig and files.sig are real files' || bad 'db.sig/files.sig missing or symlink'
 expect 'strict smoke test passes' smoke "$D/repo/x86_64"
 cp -R repo/x86_64 nodbsig; rm nodbsig/aic8800.db.sig
 refuse 'missing db.sig rejected' "failed retrieving file 'aic8800.db.sig'" smoke "$D/nodbsig"
 cp -R repo/x86_64 badpkg
 cp badpkg/aic8800-fdrv-dkms-1.0-1-any.pkg.tar.zst.sig badpkg/aic8800-fdrv-dkms-2.0-1-any.pkg.tar.zst.sig
 refuse 'wrong package sig rejected' 'invalid or corrupted package' smoke "$D/badpkg"
+
+# user with a saved unsigned db follows the upgrade steps
+mkdir unsigned; cp repo/x86_64/*.pkg.tar.zst unsigned/
+docker run --rm -v "$D/unsigned:/repo" -w /repo archlinux:base bash -ec '
+  repo-add aic8800.db.tar.zst *.pkg.tar.zst
+  for l in aic8800.db aic8800.files; do rm $l; cp $l.tar.zst $l; done' >log 2>&1 || bad 'unsigned repo'
+cat > upgrade.sh <<EOF
+set -e
+$NOSB
+pacman-key --init
+cp -r /unsigned /srv/repo
+printf '[aic8800]\nSigLevel = Optional TrustAll\nServer = file:///srv/repo\n' >> /etc/pacman.conf
+pacman -Sy --noconfirm
+test -f /var/lib/pacman/sync/aic8800.db
+sleep 2; cp /signed/* /srv/repo/; touch /srv/repo/*
+pacman-key --add - < /key.asc
+pacman-key --lsign-key $FPR
+sed -i 's/Optional TrustAll/Required DatabaseRequired/' /etc/pacman.conf
+pacman -Sy --noconfirm
+pacman -Sw --noconfirm aic8800/aic8800-fdrv-dkms
+EOF
+expect 'saved unsigned db upgrades cleanly' docker run --rm -v "$D/unsigned:/unsigned:ro" \
+  -v "$D/repo/x86_64:/signed:ro" -v "$D/aic8800-key.asc:/key.asc:ro" \
+  -v "$D/upgrade.sh:/u.sh:ro" archlinux:base bash /u.sh
 
 step 'Collect packages from releases' collect.sh
 cat > gh <<'EOF'
@@ -117,5 +153,26 @@ expect 'new deployment detected' bash -e wait.sh
 echo stale > site/x86_64/aic8800.db.sig
 refuse 'stale deployment rejected' 'Repo stale' bash -e wait.sh
 
+# last: expires the test key. Signed while valid, checked after expiry
+"${G[@]}" --quick-set-expire "$FPR" seconds=120 2>/dev/null
+gpg --armor --export "$FPR" > expiring.asc
+EXP=$(gpg --with-colons --list-keys "$FPR" | awk -F: '/^pub:/{print $7; exit}')
+cat > expiry.sh <<EOF
+$NOSB
+pacman-key --init
+pacman-key --add - < /key.asc
+pacman-key --lsign-key $FPR
+printf '[aic8800]\nSigLevel = Required DatabaseRequired\nServer = file:///repo\n' >> /etc/pacman.conf
+pacman -Sy --noconfirm && echo SYNCED-WHILE-VALID
+while [ \$(date +%s) -le $EXP ]; do sleep 5; done
+pacman -Syy --noconfirm && echo SYNCED-AFTER-EXPIRY
+EOF
+docker run --rm -v "$D/repo/x86_64:/repo:ro" -v "$D/expiring.asc:/key.asc:ro" \
+  -v "$D/expiry.sh:/e.sh:ro" archlinux:base bash /e.sh >log 2>&1
+if ! grep -q SYNCED-WHILE-VALID log; then bad 'expiry: no sync while key valid'
+elif grep -q SYNCED-AFTER-EXPIRY log; then bad 'expiry: sync still works after expiry'
+else ok "expired key breaks sync: $(grep -m2 '^error' log | tr '\n' ' ')"; fi
+
+note notice "$RESULTS"
 echo "FAIL=$FAIL"
 exit $FAIL

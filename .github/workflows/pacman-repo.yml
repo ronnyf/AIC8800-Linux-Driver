@@ -66,7 +66,6 @@ jobs:
           ls -1 repo/x86_64
 
       - name: Compute repository key fingerprint
-        id: keyfpr
         run: |
           KEY_FPR=$(gpg --batch --with-colons --show-keys aic8800-key.asc \
             | awk -F: '/^fpr/{print $10; exit}')
@@ -141,13 +140,6 @@ jobs:
               # symlinks repo-add creates with real files.
               for l in "'"${REPO_NAME}"'.db" "'"${REPO_NAME}"'.files" "'"${REPO_NAME}"'.db.sig" "'"${REPO_NAME}"'.files.sig"; do
                 if [ -L "$l" ]; then t=$(readlink "$l"); rm "$l"; cp "$t" "$l"; fi
-              done
-              # older repo-add only emits the long .sig names; materialize the
-              # short ones pacman fetches
-              for core in db files; do
-                short="'"${REPO_NAME}"'.${core}.sig"
-                long="'"${REPO_NAME}"'.${core}.tar.zst.sig"
-                if [ ! -e "$short" ] && [ -f "$long" ]; then cp "$long" "$short"; fi
               done
             '
           rm -f .signing/key.gpg .signing/pass.txt
