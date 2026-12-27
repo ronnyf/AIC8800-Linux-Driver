@@ -29,18 +29,6 @@
 #ifdef CONFIG_USE_WIRELESS_EXT
 #include "aicwf_wext_linux.h"
 #endif
-/*
- * Cookie to report to cfg80211 on RoC ready/expiry. On 7.3+ cfg80211
- * pre-assigned it (stored in elem->cookie) and its pending-request matching
- * requires exactly that value back. On older kernels the driver allocates the
- * cookie itself, so it reports its own counter (elem->cookie is 0 there - see
- * the kcookie note in rwnx_main.c).
- */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
-#define RWNX_ROC_COOKIE(hw, elem) ((elem)->cookie)
-#else
-#define RWNX_ROC_COOKIE(hw, elem) ((u64)(hw)->roc_cookie_cnt)
-#endif
 void rwnx_cfg80211_unlink_bss(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif);
 
 static int rwnx_freq_to_idx(struct rwnx_hw *rwnx_hw, int freq)
@@ -127,8 +115,11 @@ static inline int rwnx_rx_chan_switch_ind(struct rwnx_hw *rwnx_hw,
             }
         }
     } else {
-        /* Retrieve the allocated RoC element */
-        struct rwnx_roc_elem *roc_elem = rwnx_hw->roc_elem;
+        struct rwnx_roc_elem *roc_elem;
+
+        /* cancel and vif-down free roc_elem from other threads */
+        spin_lock_bh(&rwnx_hw->cb_lock);
+        roc_elem = rwnx_hw->roc_elem;
         if (roc_elem) {
             /* If mgmt_roc is true, remain on channel has been started by ourself */
             if (!roc_elem->mgmt_roc) {
@@ -150,6 +141,7 @@ static inline int rwnx_rx_chan_switch_ind(struct rwnx_hw *rwnx_hw,
         } else {
             AICWFDBG(LOGERROR, "roc_elem == null\n");
         }
+        spin_unlock_bh(&rwnx_hw->cb_lock);
 
         // Enable traffic on OFF channel queue
         rwnx_txq_offchan_start(rwnx_hw);
@@ -232,13 +224,7 @@ static inline int rwnx_rx_remain_on_channel_exp_ind(struct rwnx_hw *rwnx_hw,
                                                     struct ipc_e2a_msg *msg)
 {
 #ifdef CONFIG_RWNX_FULLMAC
-    /* Take the element out of shared state first: freeing it while it
-     * is still reachable from rwnx_hw->roc_elem is what let an error
-     * path in remain_on_channel_() free the same element a second
-     * time. */
     struct rwnx_roc_elem *roc_elem = rwnx_roc_detach(rwnx_hw);
-    /* Get VIF on which RoC has been started */
-    struct rwnx_vif *rwnx_vif = NULL;// = container_of(roc_elem->wdev, struct rwnx_vif, wdev);
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
     if(roc_elem == NULL){
@@ -246,42 +232,11 @@ static inline int rwnx_rx_remain_on_channel_exp_ind(struct rwnx_hw *rwnx_hw,
         return 0;
     }
 
-    rwnx_vif = container_of(roc_elem->wdev, struct rwnx_vif, wdev);
-
-	
 #ifdef CREATE_TRACE_POINTS
     /* For debug purpose (use ftrace kernel option) */
-    trace_roc_exp(rwnx_vif->vif_index);
+    trace_roc_exp(container_of(roc_elem->wdev, struct rwnx_vif, wdev)->vif_index);
 #endif
-    /* If mgmt_roc is true, remain on channel has been started by ourself */
-    /* If RoC has been cancelled before we switched on channel, do not call cfg80211 */
-    if (!roc_elem->mgmt_roc && roc_elem->on_chan) {
-        /* Inform the host that off-channel period has expired */
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0)
-	cfg80211_remain_on_channel_expired(roc_elem->wdev->netdev, RWNX_ROC_COOKIE(rwnx_hw, roc_elem),
-                                           roc_elem->chan, NL80211_CHAN_HT20, GFP_ATOMIC);
-#elif LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-	cfg80211_remain_on_channel_expired(roc_elem->wdev, RWNX_ROC_COOKIE(rwnx_hw, roc_elem),
-                                           roc_elem->chan, NL80211_CHAN_HT20, GFP_ATOMIC);
-#else
-        cfg80211_remain_on_channel_expired(roc_elem->wdev, RWNX_ROC_COOKIE(rwnx_hw, roc_elem),
-                                           roc_elem->chan, GFP_ATOMIC);
-#endif
-    }
-
-    /* De-init offchannel TX queue */
-    rwnx_txq_offchan_deinit(rwnx_vif);
-
-    /* Increase the cookie counter cannot be zero */
-    rwnx_hw->roc_cookie_cnt++;
-
-    if (rwnx_hw->roc_cookie_cnt == 0) {
-        rwnx_hw->roc_cookie_cnt = 1;
-    }
-
-    /* Free the allocated RoC element (already detached above) */
-    kfree(roc_elem);
+    rwnx_roc_end(rwnx_hw, roc_elem);
 
 	AICWFDBG(LOGTRACE, "%s exit\r\n", __func__);
 #endif /* CONFIG_RWNX_FULLMAC */
