@@ -10,7 +10,7 @@ apt-get install -y -qq --no-install-recommends build-essential bc kmod dkms >/de
 
 N=aic8800-fdrv-dkms
 sh scripts/build-deb.sh . 0.0.0-1 0.0.0
-sh scripts/build-deb.sh . 0.0.0-2 0.0.0
+sh scripts/build-deb.sh . 0.0.1-1 0.0.1
 
 check() {
     for k in "$k1" "$k2"; do
@@ -36,13 +36,14 @@ ln -s "$(readlink -f /lib/modules/"$k1"/build)" /lib/modules/$k2/build
 
 dpkg -i ${N}_0.0.0-1_all.deb
 check "install, two kernels"
-dpkg -i ${N}_0.0.0-2_all.deb
+dpkg -i ${N}_0.0.1-1_all.deb
 check "upgrade keeps both"
+[ ! -e /var/lib/dkms/$N/0.0.0 ] || { echo "FAIL: old version still registered" >&2; exit 1; }
 
 # Broken build: install must fail, other kernels still get modules
 mkdir -p /lib/modules/0.0.0-broken/build/include
 printf '%%:\n\t@false\n' > /lib/modules/0.0.0-broken/build/Makefile
-if dpkg -i ${N}_0.0.0-2_all.deb; then
+if dpkg -i ${N}_0.0.1-1_all.deb; then
     echo "FAIL: broken build reported success" >&2
     exit 1
 fi
