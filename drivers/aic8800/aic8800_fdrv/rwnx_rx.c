@@ -2182,6 +2182,20 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
     }
 }
 
+/* called with defrag_lock held; drops it */
+static int defrag_drop(struct rwnx_hw *rwnx_hw, struct defrag_ctrl_info *defrag_info,
+                       struct sk_buff *skb)
+{
+	AICWFDBG(LOGERROR, "defrag: frag too long, drop sn=%d\n", defrag_info->sn);
+	list_del_init(&defrag_info->list);
+	spin_unlock_bh(&rwnx_hw->defrag_lock);
+	del_timer_sync(&defrag_info->defrag_timer);
+	dev_kfree_skb(defrag_info->skb);
+	kfree(defrag_info);
+	dev_kfree_skb(skb);
+	return 0;
+}
+
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
 static void defrag_timeout_cb(ulong data)
 #else
@@ -2463,6 +2477,10 @@ check_len_update:
 							return 0;
 						}
 
+						/* over-the-air length: bound to reassembly skb */
+						if (skb->len < pull_len - 8 ||
+						    skb->len - (pull_len - 8) > skb_tailroom(defrag_info->skb))
+							return defrag_drop(rwnx_hw, defrag_info, skb);
 						skb_put(defrag_info->skb, skb->len-(pull_len-8));
 						memcpy(&defrag_info->skb->data[defrag_info->frm_len], \
 								&skb->data[pull_len-8], skb->len - (pull_len-8));
@@ -2489,6 +2507,14 @@ check_len_update:
 							return 0;
 						}
 						is_frag = 1;
+						if (skb->len < pull_len ||
+						    skb->len - pull_len + 14 > skb_tailroom(defrag_info->skb)) {
+							dev_kfree_skb(defrag_info->skb);
+							kfree(defrag_info);
+							dev_kfree_skb(skb);
+							spin_unlock_bh(&rwnx_hw->defrag_lock);
+							return 0;
+						}
 						skb_pull(skb, pull_len);
 						skb_push(skb, 14);
 						memcpy(skb->data, ra, MAC_ADDR_LEN);
@@ -2539,6 +2565,9 @@ check_len_update:
 								return 0;
 							}
 
+							if (skb->len < pull_len - 8 ||
+							    skb->len - (pull_len - 8) > skb_tailroom(defrag_info->skb))
+								return defrag_drop(rwnx_hw, defrag_info, skb);
 							skb_put(defrag_info->skb, skb->len - (pull_len-8));
 							memcpy(&defrag_info->skb->data[defrag_info->frm_len], \
 										&skb->data[pull_len-8], skb->len - (pull_len-8));
