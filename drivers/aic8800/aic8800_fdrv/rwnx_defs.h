@@ -285,9 +285,11 @@ struct rwnx_bcn {
  * struct rwnx_key - Key information
  *
  * @hw_idx: Idx of the key from hardware point of view
+ * @valid: installed in FW
  */
 struct rwnx_key {
     u8 hw_idx;
+    bool valid;
 };
 
 /**

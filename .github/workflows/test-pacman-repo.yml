@@ -1,0 +1,20 @@
+name: Pacman publish test
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/pacman-repo.yml
+      - .github/workflows/test-pacman-repo.yml
+      - scripts/pacman-smoke.sh
+      - scripts/test-pacman-repo.sh
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test pacman publish steps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/test-pacman-repo.sh

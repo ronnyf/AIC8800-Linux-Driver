@@ -1201,6 +1201,8 @@ static int rwnx_open(struct net_device *dev)
 			break;
 		}
 	}
+    memset(rwnx_vif->key, 0, sizeof(rwnx_vif->key));
+
     // Check if it is the first opened VIF
     if (rwnx_hw->vif_started == 0)
     {
@@ -2446,6 +2448,7 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 	        return ret;
 	    }
 		vif->rwnx_hw->vif_table[vif->vif_index] = NULL;
+		memset(vif->key, 0, sizeof(vif->key));
 		AICWFDBG(LOGINFO, "change_if from %d \n", vif->vif_index);
 	    if ((ret = rwnx_send_add_if(vif->rwnx_hw, vif->wdev.address,
 	                                              RWNX_VIF_TYPE(vif), p2p, &add_if_cfm))) {
@@ -2641,7 +2644,6 @@ static int rwnx_cfg80211_scan(struct wiphy *wiphy,
     return 0;
 }
 
-bool key_flag = false;
 /**
  * @add_key: add a key with the given parameters. @mac_addr will be %NULL
  *	when adding a group key.
@@ -2655,7 +2657,11 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                  int link_id,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+                                 u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr,
+#else
                                  u8 key_index, bool pairwise, const u8 *mac_addr,
+#endif
                                  struct key_params *params)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -2671,6 +2677,12 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
     struct rwnx_key *rwnx_key;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+    /* FW: pairwise vs group only */
+    bool pairwise = (key_type == NL80211_KEYTYPE_PAIRWISE ||
+                     key_type == NL80211_KEYTYPE_PEERKEY);
+#endif
 
     if (mac_addr) {
         sta = rwnx_get_sta(rwnx_hw, mac_addr);
@@ -2725,7 +2737,6 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
         return -EINVAL;
     }
 
-    key_flag = false;
     if ((error = rwnx_send_key_add(rwnx_hw, vif->vif_index,
                                    (sta ? sta->sta_idx : 0xFF), pairwise,
                                    (u8 *)params->key, params->key_len,
@@ -2739,49 +2750,10 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
 
     /* Save the index retrieved from LMAC */
     rwnx_key->hw_idx = key_add_cfm.hw_key_idx;
+    rwnx_key->valid = true;
 
     return 0;
 }
-
-/**
- * @get_key: get information about the key with the given parameters.
- *	@mac_addr will be %NULL when requesting information for a group
- *	key. All pointers given to the @callback function need not be valid
- *	after it returns. This function should return an error if it is
- *	not possible to retrieve the key, -ENOENT if it doesn't exist.
- *
- */
-static int rwnx_cfg80211_get_key(struct wiphy *wiphy,
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0))
-                                 struct wireless_dev *wdev,
-#else
-                                 struct net_device *netdev,
-#endif
-#if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
-                                 int link_id,
-#endif
-                                 u8 key_index, bool pairwise, const u8 *mac_addr,
-                                 void *cookie,
-                                 void (*callback)(void *cookie, struct key_params*))
-{
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0))
-    (void)wdev;
-#else
-    (void)netdev;
-#endif
-#if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
-    (void)link_id;
-#endif
-    (void)key_index;
-    (void)pairwise;
-    (void)mac_addr;
-    (void)cookie;
-    (void)callback;
-    RWNX_DBG(RWNX_FN_ENTRY_STR);
-
-    return -1;
-}
-
 
 /**
  * @del_key: remove a key given the @mac_addr (%NULL for a group key)
@@ -2796,7 +2768,11 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                  int link_id,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+                                 u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr)
+#else
                                  u8 key_index, bool pairwise, const u8 *mac_addr)
+#endif
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0))
@@ -2807,8 +2783,6 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy,
     int error;
     struct rwnx_sta *sta = NULL;
     struct rwnx_key *rwnx_key;
-	if (!key_flag && vif->wdev.iftype == NL80211_IFTYPE_STATION)
-		return 0;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
     if (mac_addr) {
@@ -2816,19 +2790,26 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy,
         if (!sta)
             return -EINVAL;
         rwnx_key = &sta->key;
-        if (vif->wdev.iftype == NL80211_IFTYPE_STATION || vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
-            vif->sta.paired_cipher_type = 0xff;
     }
-    else {
+    else
         rwnx_key = &vif->key[key_index];
+
+    /* never installed: hw_idx 0 may be another key's slot */
+    if (!rwnx_key->valid)
+        return -ENOENT;
+
+    if (!mac_addr)
         vif->key_has_add = 0;
-        if (vif->wdev.iftype == NL80211_IFTYPE_STATION || vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
+    if (vif->wdev.iftype == NL80211_IFTYPE_STATION || vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT) {
+        if (mac_addr)
+            vif->sta.paired_cipher_type = 0xff;
+        else
             vif->sta.group_cipher_type = 0xff;
     }
 
     error = rwnx_send_key_del(rwnx_hw, rwnx_key->hw_idx);
 
-    rwnx_key->hw_idx = 0;
+    rwnx_key->valid = false;
     return error;
 }
 
@@ -2970,7 +2951,11 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                 0,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+	sme->key_idx, NL80211_KEYTYPE_GROUP, NULL, &key_params);
+#else
 	sme->key_idx, false, NULL, &key_params);
+#endif
     }
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0) || defined(CONFIG_WPA3_FOR_OLD_KERNEL)
     else if ((sme->auth_type == NL80211_AUTHTYPE_SAE) &&
@@ -3050,7 +3035,6 @@ static int rwnx_cfg80211_disconnect(struct wiphy *wiphy, struct net_device *dev,
 		#ifdef CONFIG_USE_WIRELESS_EXT
 		memset(rwnx_hw->wext_essid, 0, 33);
 		#endif
-		key_flag = true;
 		return(rwnx_send_sm_disconnect_req(rwnx_hw, rwnx_vif, reason_code));
 	}
 #if 0
@@ -3255,7 +3239,7 @@ static int rwnx_cfg80211_add_station(struct wiphy *wiphy,
 #endif
 
             sta->acm = 0;
-            sta->key.hw_idx = 0;
+            sta->key.valid = false;
 
 #ifdef CONFIG_DYNAMIC_PERPWR
 			sta->rssi_save = 0;
@@ -3741,6 +3725,7 @@ static int rwnx_cfg80211_change_station(struct wiphy *wiphy,
                         !rwnx_vif->tdls_chsw_prohibited)
                         sta->tdls.chsw_allowed = true;
                     rwnx_vif->sta.tdls_sta = sta;
+                    sta->key.valid = false;
                     sta->valid = true;
                     spin_unlock_bh(&rwnx_hw->cb_lock);
 #ifdef CONFIG_RWNX_BFMER
@@ -6199,7 +6184,6 @@ static struct cfg80211_ops rwnx_cfg80211_ops = {
     .connect = rwnx_cfg80211_connect,
     .disconnect = rwnx_cfg80211_disconnect,
     .add_key = rwnx_cfg80211_add_key,
-    .get_key = rwnx_cfg80211_get_key,
     .del_key = rwnx_cfg80211_del_key,
     .set_default_key = rwnx_cfg80211_set_default_key,
     .set_default_mgmt_key = rwnx_cfg80211_set_default_mgmt_key,

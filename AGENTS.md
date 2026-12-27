@@ -84,8 +84,9 @@ Key files: `rwnx_main.c`, `rwnx_tx.c/rwnx_rx.c`, `rwnx_msg_tx.c/rwnx_msg_rx.c`, 
 
 ## Kernel Compatibility
 
+- **Minimum: 6.1** (oldest CI build, Debian 12). No new compat code for older kernels; existing pre-6.1 guards are unverified legacy
 - Tested: CachyOS kernel 6.19.12-1-cachyos (clang 22.1.x), Arch Linux kernel 6.17.1-arch1-1  
-- Build-verified: CachyOS kernel 7.3.3-1-cachyos, Arch kernel 7.2.14-arch1-1 (cfg80211 7.3 API changes; runtime-verified by contributors on Nobara/Fedora 44)  
+- Build-verified: CachyOS kernel 7.4.0-6-cachyos, CachyOS kernel 7.3.3-1-cachyos, Arch kernel 7.2.14-arch1-1 (cfg80211 7.3/7.4 API changes; 7.4 build only, earlier runtime-verified by contributors on Nobara/Fedora 44)  
 - Compatibility macros in `rwnx_compat.h`/`rwnx_defs.h`  
   `HIGH_KERNEL_VERSION=KERNEL_VERSION(6,0,0)`  
   `HIGH_KERNEL_VERSION2=KERNEL_VERSION(6,1,0)`  
@@ -166,17 +167,19 @@ sudo pacman -U aic8800-fdrv-dkms-<pkgver>-<pkgrel>-any.pkg.tar.zst
 
 # Manual DKMS
 sudo dkms add ./
-sudo dkms build aic8800-fdrv-dkms/6.4.3.0
-sudo dkms install aic8800-fdrv-dkms/6.4.3.0
+sudo dkms build aic8800-fdrv-dkms/<version>    # PACKAGE_VERSION in dkms.conf
+sudo dkms install aic8800-fdrv-dkms/<version>
 ```
 
 **User dependencies**: `dkms`, `linux-headers`, `clang` (for clang-built kernels)
 
 ## Versioning
 
-Scheme `<baseline>-<N>`: `6.4.3.0` is the frozen vendor/FW baseline, `N` the fork
-release number. **The git tag is the only source of truth.** To cut a release,
-push `v<baseline>-<N>` — nothing in the tree needs bumping first.
+Scheme `<baseline>[-<N>]`: baseline `6.4.3.x` (`6.4.3.0` = vendor/FW base, last
+digit rolls for new-kernel support), `N` fork release within it (omitted = 1).
+Never tag below the latest release: pacman/dpkg won't upgrade. **The git tag is
+the only source of truth.** To cut a release, push `v<baseline>[-<N>]` — nothing
+in the tree needs bumping first.
 
 `.github/workflows/release.yml` derives everything from the tag:
 - `pkgver`/`pkgrel` → `sed`-patched into `PKGBUILD` before `makepkg`
@@ -192,6 +195,25 @@ cosmetic defaults — overwritten every release, so drift in them is harmless.
 due to environment protection rules") while `release`/`deb` still succeed —
 release published, pacman repo stale. Settings → Environments → github-pages →
 deployment branches and tags needs `branch: main` **and** `tag: v*`.
+
+## Repo Signing Key
+
+`aic8800-key.asc` (public) + `github-pages` env secrets `REPO_SIGNING_KEY`,
+`REPO_SIGNING_PASSPHRASE`. **Expires 2028-12-26**. Renew months ahead: after expiry publish and
+every user's `pacman -Syu` fail, and users need `pacman-key --delete` before
+re-importing.
+
+Renew (same fingerprint):
+1. `gpg --quick-set-expire <fpr> 2y && gpg --quick-set-expire <fpr> 2y '*'`
+2. `gpg --armor --export <fpr> > aic8800-key.asc`
+3. `gpg --armor --export-secret-keys <fpr> | gh secret set REPO_SIGNING_KEY --env github-pages`
+4. Update expiry date here and in `README.md`; merge, run `pacman-repo.yml`.
+
+Rotate (new key): steps 2-4, plus passphrase secret and fingerprint in
+`README.md`. Users must re-import either way; announce in release notes.
+
+Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
+PRs touching the publish files.
 
 ## Warning-Free Build
 

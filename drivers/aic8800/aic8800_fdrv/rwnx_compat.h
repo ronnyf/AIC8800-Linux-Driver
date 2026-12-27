@@ -449,8 +449,8 @@ typedef __s64 time64_t;
 #define in_irq() (in_hardirq() || in_nmi())
 #endif
 
-/* KERNEL 6.x timer API - renamed functions */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
+/* timer_delete*() missing before 6.2 (and early 6.1.y) */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 2, 0)
 #ifndef del_timer
 #define del_timer(timer) timer_delete(timer)
 #endif
