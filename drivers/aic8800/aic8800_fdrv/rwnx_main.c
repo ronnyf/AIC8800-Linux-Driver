@@ -3976,7 +3976,9 @@ static int rwnx_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *d
     if (!buf)
         return -ENOMEM;
 
-    rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
+    error = rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
+    if (error)
+        return error;
 
 #if 0
     // Sync buffer for FW
@@ -8998,6 +9000,12 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
     rwnx_send_set_stack_start_req(rwnx_hw, 0, 0, 0, 0, &set_start_cfm);
+
+#ifdef CONFIG_USE_WIRELESS_EXT
+    /* Leftover WEXT scan results (and their BSS refs) must not outlive
+     * the wiphy. */
+    aicwf_wext_scanre_drain(rwnx_hw);
+#endif
 
     rwnx_hw->fwlog_en = 0;
     rwnx_hw->scanning = 0;

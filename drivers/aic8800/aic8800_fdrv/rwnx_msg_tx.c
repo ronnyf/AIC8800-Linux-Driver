@@ -801,6 +801,14 @@ int rwnx_send_bcn(struct rwnx_hw *rwnx_hw,u8 *buf, u8 vif_idx, u16 bcn_len)
 	if (!bcn_ie_req)
 		return -ENOMEM;
 
+	/* bcn_ie is a fixed 512-byte field in the firmware message; a longer
+	 * beacon would overflow the kzalloc'd request past its end. */
+	if (bcn_len > sizeof(bcn_ie_req->bcn_ie)) {
+		AICWFDBG(LOGERROR, "%s: beacon %u bytes exceeds %zu-byte bcn_ie field\n",
+			 __func__, bcn_len, sizeof(bcn_ie_req->bcn_ie));
+		kfree(buf);
+		return -EINVAL;
+	}
 	bcn_ie_req->vif_idx = vif_idx;
 	bcn_ie_req->bcn_ie_len = bcn_len;
 	memcpy(bcn_ie_req->bcn_ie, (u8 *)buf, bcn_len);
@@ -3808,7 +3816,8 @@ int rwnx_send_apm_start_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
         return error;
     }
     #else
-    rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
+    if (rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len) < 0)
+        return -EINVAL;
     #endif
 
     /* Set parameters for the APM_START_REQ message */

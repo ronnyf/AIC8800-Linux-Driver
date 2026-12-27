@@ -802,6 +802,13 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 #endif
 
 #ifdef CONFIG_USE_WIRELESS_EXT
+		/* Collect for WEXT only while a WEXT scan is pending. Results
+		 * from nl80211 scans (and stray results after one finishes)
+		 * would otherwise accumulate here forever: only SIOCGIWSCAN
+		 * drains the list, and NetworkManager never sends it. */
+		if (!rwnx_hw->wext_scan) {
+			goto putbss;
+		}
 		if (!bss) {
 			AICWFDBG(LOGERROR, "%s: Invalid BSS structure\n", __func__);
 			goto putbss;
@@ -816,9 +823,16 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 				goto putbss;
 			}
 		}
-			scan_re_wext = (struct scanu_result_wext *)vmalloc(sizeof(struct scanu_result_wext));
+			scan_re_wext = (struct scanu_result_wext *)vzalloc(sizeof(struct scanu_result_wext));
 			scan_re_wext->ind = (struct scanu_result_ind *)vmalloc(sizeof(struct scanu_result_ind));
 			scan_re_wext->payload = (u32_l *)vmalloc(sizeof(u32_l) * ind->length);
+			if (!scan_re_wext || !scan_re_wext->ind || !scan_re_wext->payload) {
+				AICWFDBG(LOGERROR, "%s: vmalloc failed for wext scan result\n", __func__);
+				vfree(scan_re_wext ? scan_re_wext->payload : NULL);
+				vfree(scan_re_wext ? scan_re_wext->ind : NULL);
+				vfree(scan_re_wext);
+				goto putbss;
+			}
 
 			memset(scan_re_wext->ind, 0, sizeof(struct scanu_result_ind));
 			memset(scan_re_wext->payload, 0, ind->length);

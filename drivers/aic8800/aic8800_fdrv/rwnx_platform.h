@@ -196,6 +196,13 @@ extern char aic_fw_path[AIC_FW_PATH_MAX];
 /**
  * aic_fw_path_append() - append a chip sub-directory to the firmware path
  *
+ * Layout asymmetry between the two modules, by design: aic_load_fw reads
+ * aic_fw_path flat (<path>/<file>), while this module appends the chip
+ * sub-directory first, so it reads <path>/aic8800D80/<file> etc. Each
+ * module has its own aic_fw_path global; a custom path set for one does
+ * not change the other. Set aic_fw_path to the firmware *root* here, not
+ * to a chip directory.
+ *
  * The firmware lookups all read aic_fw_path as their base directory, so the
  * chip sub-directory is appended in place. Deliberately not
  * sprintf(aic_fw_path, "%s/%s", aic_fw_path, subdir): overlapping source and

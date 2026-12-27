@@ -268,11 +268,21 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 
             cmd_dump(cmd);
             spin_lock_bh(&cmd_mgr->lock);
-            
+
             cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
             if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
                 cmd->result = -ETIMEDOUT;
                 cmd_complete(cmd_mgr, cmd);
+            }
+            /* cmd_complete() deliberately does not unlink: the success
+	     * path above does it after the wait. Unlink here too, or the
+	     * caller frees a cmd that is still on cmd_mgr->cmds and a late
+	     * confirmation memcpy()s into its (stack) e2a_msg. */
+            list_del(&cmd->list);
+            cmd_mgr->queue_sz--;
+            cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
+            if(cmd_mgr->queue_sz == 0){
+                rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
             }
 			ret = -ETIMEDOUT;
             spin_unlock_bh(&cmd_mgr->lock);
@@ -388,13 +398,23 @@ void cmd_mgr_task_process(struct work_struct *work)
                 AICWFDBG(LOGERROR, "%s cmd timed-out cmd_mgr->queue_sz:%d\n", __func__, cmd_mgr->queue_sz);
                 cmd_dump(next);
                 spin_lock_bh(&cmd_mgr->lock);
-                //AIDEN  workaround  
+                //AIDEN  workaround
                 cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
                 if (!(next->flags & RWNX_CMD_FLAG_DONE)) {
                     next->result = -ETIMEDOUT;
                     cmd_complete(cmd_mgr, next);
                 }
+                /* Same as the queue() timeout above: unlink, or the
+		 * timed-out cmd stays queued with WAIT_CFM set and a late
+		 * confirmation writes into freed memory. */
+                list_del(&next->list);
+                cmd_mgr->queue_sz--;
+                next->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
+                if(cmd_mgr->queue_sz == 0){
+                    rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
+                }
                 spin_unlock_bh(&cmd_mgr->lock);
+                rwnx_cmd_free(next);
             } else {
 				spin_lock_bh(&cmd_mgr->lock);
 				list_del(&next->list);

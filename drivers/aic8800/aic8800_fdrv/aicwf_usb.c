@@ -951,7 +951,16 @@ static void aicwf_usb_tx_prepare(struct aic_usb_dev *usb_dev)
             &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
         #ifndef CONFIG_USB_TX_AGGR
         if(usb_buf->skb) {
-            dev_kfree_skb(usb_buf->skb);
+            /* Same cfm rule as aicwf_usb_tx_complete: cfm buffers are
+	     * raw kmalloc memory, not skbs. */
+            if (usb_buf->cfm == false) {
+                dev_kfree_skb(usb_buf->skb);
+            }
+#if !defined CONFIG_USB_NO_TRANS_DMA_MAP
+            else {
+                kfree((void *)usb_buf->skb);
+            }
+#endif
             usb_buf->skb = NULL;
         }
         #endif
@@ -1190,7 +1199,23 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
 #ifndef CONFIG_USB_TX_AGGR
 fail:
         usb_txc_sta_flowctrl(usb_buf, usb_dev);
-        dev_kfree_skb(usb_buf->skb);
+#ifdef CONFIG_USB_ALIGN_DATA
+	if(usb_buf->usb_align_data) {
+		kfree(usb_buf->usb_align_data);
+        usb_buf->usb_align_data = NULL;
+	}
+#endif
+        /* cfm buffers hold a raw kmalloc buffer, not an skb (see
+	 * aicwf_usb_tx_complete); freeing one with dev_kfree_skb()
+	 * corrupts the heap. */
+        if (usb_buf->cfm == false) {
+            dev_kfree_skb(usb_buf->skb);
+        }
+#if !defined CONFIG_USB_NO_TRANS_DMA_MAP
+        else {
+            kfree((void *)usb_buf->skb);
+        }
+#endif
         usb_buf->skb = NULL;
         aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
                     &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
@@ -1742,6 +1767,14 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
         buf = usb_buf->data_buf;
         #else
         buf = kmalloc(skb->len + 1, GFP_ATOMIC/*GFP_KERNEL*/);
+        if (!buf) {
+            kmem_cache_free(rwnx_hw->sw_txhdr_cache, txhdr->sw_hdr);
+            dev_kfree_skb_any(skb);
+            aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
+                    &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
+            ret = -ENOMEM;
+            goto flow_ctrl;
+        }
         #endif
         index += sizeof(usb_header);
         memcpy(&buf[index], (u8 *)(long)&txhdr->sw_hdr->desc, sizeof(struct txdesc_api));
@@ -1824,6 +1857,10 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
             align = ((unsigned long)(usb_buf->usb_align_data)) & (align_param - 1);
             buf_align = usb_buf->usb_align_data + (align_param - align);
             memcpy(buf_align, buf, buf_len);
+        } else {
+            /* No aligned copy available: submit the unaligned buffer
+	     * rather than a NULL transfer buffer. */
+            buf_align = buf;
         }
     } else {
         buf_align = buf;
@@ -2395,17 +2432,9 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     usb_dev->usb_rx_buf = vmalloc(sizeof(struct aicwf_usb_buf) * AICWF_USB_RX_URBS);
 
     if(!usb_dev->usb_tx_buf || !usb_dev->usb_rx_buf){
-        if(usb_dev->usb_tx_buf){
-            vfree(usb_dev);
-        }
-        
-        if(usb_dev->usb_tx_buf){
-            vfree(usb_dev);
-        }
-        
-        if(usb_dev){
-            kfree(usb_dev);
-        }
+        vfree(usb_dev->usb_tx_buf);
+        vfree(usb_dev->usb_rx_buf);
+        kfree(usb_dev);
         AICWFDBG(LOGERROR, "%s usb_tx_buf or usb_rx_buf vmalloc fail\r\n", __func__);
         return -ENOMEM;
     }
@@ -2492,6 +2521,11 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     ret = aicwf_rwnx_usb_platform_init(usb_dev);
 	if (ret < 0) {
         AICWFDBG(LOGERROR, "aicwf_rwnx_usb_platform_init err %d\n", ret);
+        /* rwnx_cfg80211_init() may have set this before failing; a
+	 * stale pointer makes a later unplug run the RX completion
+	 * path against a half-initialised device and block forever
+	 * on aicwf_deinit_sem. */
+        usb_dev->rwnx_hw = NULL;
         goto out_free_bus;
     }
     aicwf_hostif_ready();
@@ -2615,6 +2649,7 @@ static struct usb_device_id aicwf_usb_id_table[] = {
 #else
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8801, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D81, 0xff, 0xff, 0xff)},
+    {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC_V2, USB_PRODUCT_ID_AIC8800D81, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D41, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800DC, 0xff, 0xff, 0xff)},
     {USB_DEVICE(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800DW)},

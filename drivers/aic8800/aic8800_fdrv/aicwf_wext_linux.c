@@ -1025,15 +1025,8 @@ static int aicwf_get_scan(struct net_device *dev, struct iw_request_info *a,
 		
 	}
 
-	list_for_each_entry_safe(scan_re, tmp, &rwnx_hw->wext_scanre_list, scanu_re_list) {
-		list_del(&scan_re->scanu_re_list);
-		vfree(scan_re->payload);
-		vfree(scan_re->ind);
-		vfree(scan_re);
-		scan_re = NULL;
-	}
+	aicwf_wext_scanre_drain(rwnx_hw);
 
-	
 	wrqu->data.length = start - extra;
 	wrqu->data.flags = 0;
 
@@ -1210,6 +1203,27 @@ struct iw_handler_def aic_handlers_def = {
 		.get_wireless_stats = aicwf_get_wireless_stats,
 #endif
 };
+
+void aicwf_wext_scanre_drain(struct rwnx_hw *rwnx_hw)
+{
+	struct scanu_result_wext *scan_re, *tmp;
+
+	list_for_each_entry_safe(scan_re, tmp, &rwnx_hw->wext_scanre_list, scanu_re_list) {
+		list_del(&scan_re->scanu_re_list);
+		/* Each entry holds the cfg80211_inform_bss() ref taken when
+		 * the result was collected; drop it here, not only on drain. */
+		if (scan_re->bss) {
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 9, 0)
+			cfg80211_put_bss(scan_re->bss);
+#else
+			cfg80211_put_bss(rwnx_hw->wiphy, scan_re->bss);
+#endif
+		}
+		vfree(scan_re->payload);
+		vfree(scan_re->ind);
+		vfree(scan_re);
+	}
+}
 
 void aicwf_set_wireless_ext( struct net_device *ndev, struct rwnx_hw *rwnx_hw){
 
