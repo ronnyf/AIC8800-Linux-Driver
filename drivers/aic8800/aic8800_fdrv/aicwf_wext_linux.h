@@ -7,6 +7,7 @@ struct scanu_result_wext{
 };
 
 void aicwf_set_wireless_ext( struct net_device *ndev, struct rwnx_hw *rwnx_hw);
+void aicwf_wext_scanre_free(struct scanu_result_wext *scan_re);
 void aicwf_wext_scanre_drain(struct rwnx_hw *rwnx_hw);
 void aicwf_scan_complete_event(struct net_device *dev);
 

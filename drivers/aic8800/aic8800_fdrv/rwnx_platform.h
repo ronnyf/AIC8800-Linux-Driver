@@ -199,8 +199,7 @@ extern char aic_fw_path[AIC_FW_PATH_MAX];
 /**
  * aic_fw_path_append() - append a chip sub-directory to the firmware path
  *
- * aic_load_fw reads aic_fw_path flat; this module appends chip subdir, so
- * set it to fw root. Each module has own aic_fw_path.
+ * Each module has own aic_fw_path; set fw root here, aic_load_fw reads it flat.
  *
  * The firmware lookups all read aic_fw_path as their base directory, so the
  * chip sub-directory is appended in place. Deliberately not

@@ -904,6 +904,9 @@ static void rwnx_csa_finish(struct work_struct *ws)
 
 	RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (error)
+        goto done;
+
     buf = kmalloc(csa->bcn.len, GFP_KERNEL);
     if (!buf) {
         AICWFDBG(LOGERROR, "%s buf fail\n", __func__);
@@ -928,16 +931,12 @@ static void rwnx_csa_finish(struct work_struct *ws)
         memcpy(pos, csa->bcn.ies, csa->bcn.ies_len);
     }
 
-    if (!error) {
-        /* no early return: rwnx_del_csa() below */
-        error = rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, csa->bcn.len);
-        if (!error)
-            error = rwnx_send_bcn_change(rwnx_hw, vif->vif_index, csa->elem.dma_addr,
-                                         csa->bcn.len, csa->bcn.head_len,
-                                         csa->bcn.tim_len, NULL);
-    } else {
-        kfree(buf);
-    }
+    /* no early return: rwnx_del_csa() below */
+    error = rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, csa->bcn.len);
+    if (!error)
+        error = rwnx_send_bcn_change(rwnx_hw, vif->vif_index, csa->elem.dma_addr,
+                                     csa->bcn.len, csa->bcn.head_len,
+                                     csa->bcn.tim_len, NULL);
 
 done:
     if (error) {
@@ -9036,6 +9035,12 @@ err_lmac_reqs:
 //err_config:
 err_cache:
     aicwf_wakeup_lock_deinit(rwnx_hw);
+    /* published above; stale ptr hangs later unplug */
+#ifdef AICWF_SDIO_SUPPORT
+    rwnx_plat->sdiodev->rwnx_hw = NULL;
+#else
+    rwnx_plat->usbdev->rwnx_hw = NULL;
+#endif
     wiphy_free(wiphy);
 err_out:
     return ret;

@@ -1204,6 +1204,13 @@ struct iw_handler_def aic_handlers_def = {
 #endif
 };
 
+void aicwf_wext_scanre_free(struct scanu_result_wext *scan_re)
+{
+	vfree(scan_re->payload);
+	vfree(scan_re->ind);
+	vfree(scan_re);
+}
+
 void aicwf_wext_scanre_drain(struct rwnx_hw *rwnx_hw)
 {
 	struct scanu_result_wext *scan_re, *tmp;
@@ -1218,9 +1225,7 @@ void aicwf_wext_scanre_drain(struct rwnx_hw *rwnx_hw)
 			cfg80211_put_bss(rwnx_hw->wiphy, scan_re->bss);
 #endif
 		}
-		vfree(scan_re->payload);
-		vfree(scan_re->ind);
-		vfree(scan_re);
+		aicwf_wext_scanre_free(scan_re);
 	}
 }
 

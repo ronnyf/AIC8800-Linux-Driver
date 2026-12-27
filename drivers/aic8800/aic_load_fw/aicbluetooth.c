@@ -302,9 +302,9 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *dev
 	}
 
 
-	buffer = vzalloc(size);
+	buffer = vmalloc(size);
 	if (!buffer) {
-		AICWFDBG(LOGERROR, "%s: vzalloc(%d) failed\n", __func__, size);
+		AICWFDBG(LOGERROR, "%s: vmalloc(%d) failed\n", __func__, size);
 		release_firmware(fw);
 		return -1;
 	}

@@ -760,9 +760,8 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 
 #ifdef CONFIG_USE_WIRELESS_EXT
 		/* only SIOCGIWSCAN drains this list; nl80211 scans would grow it forever */
-		if (!rwnx_hw->wext_scan) {
+		if (!rwnx_hw->wext_scan)
 			goto putbss;
-		}
 		if (!bss) {
 			AICWFDBG(LOGERROR, "%s: Invalid BSS structure\n", __func__);
 			goto putbss;
@@ -777,22 +776,17 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 				goto putbss;
 			}
 		}
-			scan_re_wext = (struct scanu_result_wext *)vzalloc(sizeof(struct scanu_result_wext));
+			scan_re_wext = vzalloc(sizeof(*scan_re_wext));
 			if (!scan_re_wext)
 				goto putbss;
-			scan_re_wext->ind = (struct scanu_result_ind *)vmalloc(sizeof(struct scanu_result_ind));
-			scan_re_wext->payload = (u32_l *)vmalloc(sizeof(u32_l) * ind->length);
+			scan_re_wext->ind = vmalloc(sizeof(struct scanu_result_ind));
+			scan_re_wext->payload = vmalloc(sizeof(u32_l) * ind->length);
 			if (!scan_re_wext->ind || !scan_re_wext->payload) {
 				AICWFDBG(LOGERROR, "%s: vmalloc failed for wext scan result\n", __func__);
-				vfree(scan_re_wext->payload);
-				vfree(scan_re_wext->ind);
-				vfree(scan_re_wext);
+				aicwf_wext_scanre_free(scan_re_wext);
 				goto putbss;
 			}
 
-			memset(scan_re_wext->ind, 0, sizeof(struct scanu_result_ind));
-			memset(scan_re_wext->payload, 0, ind->length);
-			
 			memcpy(scan_re_wext->ind, ind, sizeof(struct scanu_result_ind));
 			memcpy(scan_re_wext->payload, ind->payload, ind->length);
 	

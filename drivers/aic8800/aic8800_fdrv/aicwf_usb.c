@@ -1850,18 +1850,15 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
     usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
                 usb_buf->usb_align_data + (align_param - align), buf_len, aicwf_usb_tx_complete, usb_buf);
 #else
+    /* unaligned fallback if the aligned copy can't be allocated */
+    buf_align = buf;
     if (!IS_ALIGNED((unsigned long)buf, align_param)) {
         usb_buf->usb_align_data = (u8*)kmalloc(sizeof(u8) * buf_len + align_param, GFP_ATOMIC);
         if (usb_buf->usb_align_data) {
             align = ((unsigned long)(usb_buf->usb_align_data)) & (align_param - 1);
             buf_align = usb_buf->usb_align_data + (align_param - align);
             memcpy(buf_align, buf, buf_len);
-        } else {
-            /* no aligned copy: send unaligned, not NULL */
-            buf_align = buf;
         }
-    } else {
-        buf_align = buf;
     }
 
     usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
@@ -2519,8 +2516,6 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     ret = aicwf_rwnx_usb_platform_init(usb_dev);
 	if (ret < 0) {
         AICWFDBG(LOGERROR, "aicwf_rwnx_usb_platform_init err %d\n", ret);
-        /* may be set by failed init; stale ptr hangs later unplug */
-        usb_dev->rwnx_hw = NULL;
         goto out_free_bus;
     }
     aicwf_hostif_ready();

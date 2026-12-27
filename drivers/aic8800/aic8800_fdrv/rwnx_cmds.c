@@ -65,6 +65,18 @@ static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
     }
 }
 
+/* cmd_complete() doesn't unlink: waiter still owns cmd */
+static void cmd_mgr_unlink(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
+                           struct rwnx_hw *rwnx_hw)
+{
+    lockdep_assert_held(&cmd_mgr->lock);
+    list_del(&cmd->list);
+    cmd_mgr->queue_sz--;
+    cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
+    if (cmd_mgr->queue_sz == 0)
+        rwnx_wakeup_unlock(rwnx_hw->ws_tx);
+}
+
 int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
     bool defer_push = false;
@@ -274,23 +286,13 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
                 cmd->result = -ETIMEDOUT;
                 cmd_complete(cmd_mgr, cmd);
             }
-            /* unlink, else late cfm writes into caller's freed cmd */
-            list_del(&cmd->list);
-            cmd_mgr->queue_sz--;
-            cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
-            if(cmd_mgr->queue_sz == 0){
-                rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
-            }
+            cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
 			ret = -ETIMEDOUT;
             spin_unlock_bh(&cmd_mgr->lock);
         }
 		else{
 			spin_lock_bh(&cmd_mgr->lock);
-			list_del(&cmd->list);
-			cmd_mgr->queue_sz--;
-			if(cmd_mgr->queue_sz == 0){
-                rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
-            }
+			cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
 			spin_unlock_bh(&cmd_mgr->lock);
 			rwnx_cmd_free(cmd);//kfree(cmd);AIDEN
             if(!list_empty(&cmd_mgr->cmds) && usbdev->state == USB_UP_ST)
@@ -401,25 +403,12 @@ void cmd_mgr_task_process(struct work_struct *work)
                     next->result = -ETIMEDOUT;
                     cmd_complete(cmd_mgr, next);
                 }
-                /* unlink, as in cmd_mgr_queue() timeout */
-                list_del(&next->list);
-                cmd_mgr->queue_sz--;
-                next->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
-                if(cmd_mgr->queue_sz == 0){
-                    rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
-                }
-                spin_unlock_bh(&cmd_mgr->lock);
-                rwnx_cmd_free(next);
             } else {
 				spin_lock_bh(&cmd_mgr->lock);
-				list_del(&next->list);
-				cmd_mgr->queue_sz--;
-				if(cmd_mgr->queue_sz == 0){
-                    rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
-                }
-				spin_unlock_bh(&cmd_mgr->lock);
-				rwnx_cmd_free(next);//kfree(next);AIDEN
 			}
+            cmd_mgr_unlink(cmd_mgr, next, usbdev->rwnx_hw);
+            spin_unlock_bh(&cmd_mgr->lock);
+            rwnx_cmd_free(next);
         }
     }
 
