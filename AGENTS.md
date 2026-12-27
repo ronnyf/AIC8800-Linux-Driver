@@ -175,8 +175,12 @@ sudo dkms install aic8800-fdrv-dkms/<version>
 
 ## Versioning
 
-Scheme `<baseline>[-<N>]`: baseline `6.4.3.x` (`6.4.3.0` = vendor/FW base, last
-digit rolls for new-kernel support), `N` fork release within it (omitted = 1).
+Scheme `<baseline>[-<N>]`: baseline `6.4.K.M` (`6.4.3.0` = vendor/FW base),
+`N` fork release within it (omitted = 1).
+
+- New-kernel support: K+1, M=0 (`6.4.3.2` → `6.4.4.0`)
+- Other releases: M+1 (`6.4.3.2` → `6.4.3.3`)
+
 Never tag below the latest release: pacman/dpkg won't upgrade. **The git tag is
 the only source of truth.** To cut a release, push `v<baseline>[-<N>]` — nothing
 in the tree needs bumping first.

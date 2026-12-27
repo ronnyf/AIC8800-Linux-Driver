@@ -8,6 +8,7 @@ on:
       - scripts/build-deb.sh
       - scripts/test-deb.sh
       - dkms.conf
+      - drivers/aic8800/Makefile
 
 permissions:
   contents: read

@@ -1,8 +1,8 @@
 # Maintainer: Ronny F. <ronnyf@icloud.com>
 
 pkgname=aic8800-fdrv-dkms
-pkgver=6.4.3.2
-pkgrel=2
+pkgver=6.4.3.3
+pkgrel=1
 pkgdesc="AIC8800 (D80/DC/DW) USB WiFi driver - DKMS source package"
 arch=('any')
 url="https://github.com/ronnyf/AIC8800-Linux-Driver"

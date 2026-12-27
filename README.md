@@ -51,6 +51,7 @@ This project references the following resources:
 
 ## Recent Updates
 
+- **2026.12.26**: 6.4.3.3: `.deb` builds for every kernel with headers and survives headerless install, Arch package relies on the `dkms` hooks (scriptlet removed)
 - **2026.12.26**: 6.4.3.2-2: firmware load fix for kernel 7.3+, minimum kernel 6.1 (Debian 12 CI), `Makefile` honors `KERNELRELEASE`, signed pacman repository
 - **2026.12.26**: Kernel 7.4 build support, v7.4 CI jobs, key removal fixes (AP-initiated disconnect, never-installed keys), `get_key` stub dropped; version rolled to 6.4.3.2
 - **2026.11.07**: Kernel 7.3 build support (pre-assigned cfg80211 cookies for `.remain_on_channel`/`.mgmt_tx`, `.probe_peer`, `cfg80211_probe_status` `link_id`), CI now compiles upstream v7.3 as well; version rolled to 6.4.3.1
@@ -85,12 +86,8 @@ sudo pacman -S linux-headers          # or linux-cachyos-headers, linux-lts-head
 
 DKMS rebuilds the modules automatically on each kernel update.
 
-> **Build chroots:** building the package inside an `archbuild` chroot works,
-> but installing it there does not — DKMS looks for the headers of the
-> *host's* running kernel (`uname -r` still reports the host kernel inside
-> the chroot), which the chroot does not contain. Copy the built
-> `.pkg.tar.zst` to the target host and install it there, with the matching
-> headers installed first.
+> **Build chroots:** installing inside an `archbuild` chroot builds no module
+> (no kernel there for DKMS). Install on the target host, with its headers.
 
 ### Upgrading from the unsigned repository
 

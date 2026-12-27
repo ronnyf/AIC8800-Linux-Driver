@@ -37,7 +37,7 @@ printf '%s\n' \
   '#!/bin/sh' 'set -e' \
   "N=${PKG}" "V=${BASE}" \
   'case "$1" in' \
-  '  configure)' \
+  '  configure|abort-upgrade|abort-remove|abort-deconfigure)' \
   '    dkms add -m "$N" -v "$V" 2>/dev/null || true' \
   '    # Every kernel with headers. None: still configured. Build error: fail.' \
   '    fail=0' \
@@ -64,4 +64,4 @@ chmod 755 "$R/DEBIAN/postinst" "$R/DEBIAN/prerm"
 dpkg-deb --build --root-owner-group "$R" "$DEB"
 
 dpkg-deb -I "$DEB"
-dpkg-deb -c "$DEB" | head -20
+dpkg-deb -c "$DEB" | sed -n 1,20p
