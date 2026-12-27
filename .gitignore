@@ -6,3 +6,6 @@ drivers/aic8800/build/
 
 .worktrees/
 worktrees/
+
+# Local signing key handover only — NEVER commit
+REPO_SIGNING_KEY.asc

@@ -55,7 +55,7 @@ Trust the repository signing key once:
 
 ```bash
 sudo pacman-key --add https://ronnyf.github.io/AIC8800-Linux-Driver/x86_64/aic8800-key.asc
-sudo pacman-key --lsign-key D828912CEF9298B1DF64B2107D7C9C144215C362
+sudo pacman-key --lsign-key 959B98E20B0CDAC58A2148E300D629B5FB194F39
 ```
 
 Then install, along with the headers matching your kernel:
