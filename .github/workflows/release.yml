@@ -199,7 +199,7 @@ jobs:
 
             ```bash
             curl -LO https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.deb.outputs.deb }}
-            sudo apt install dkms "linux-headers-$(uname -r)"
+            sudo apt install dkms eject "linux-headers-$(uname -r)"
             sudo dpkg -i ${{ steps.deb.outputs.deb }}
             ```
 
