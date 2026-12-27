@@ -1,0 +1,24 @@
+name: Debian package test
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/test-deb.yml
+      - scripts/build-deb.sh
+      - scripts/test-deb.sh
+      - dkms.conf
+      - drivers/aic8800/Makefile
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Install and upgrade the .deb
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/test-deb.sh

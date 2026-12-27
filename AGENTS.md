@@ -15,8 +15,6 @@
 - `LLVM=1` → forces clang
 - `LLVM=0` → forces GCC (stripped from MAKEOVERRIDES to prevent leaking to kbuild via MAKEFLAGS, since kbuild's `ifdef LLVM` treats any non-empty value as true)
 
-**Platform configs**: `CONFIG_PLATFORM_ROCKCHIP` (arm64), `CONFIG_PLATFORM_ALLWINNER` (arm64), `CONFIG_PLATFORM_AMLOGIC` (arm), `CONFIG_PLATFORM_HI` (arm), `CONFIG_PLATFORM_UBUNTU` (default)
-
 ## Code Style
 
 - Linux kernel style (8-space tabs, 80-char lines)
@@ -175,15 +173,19 @@ sudo dkms install aic8800-fdrv-dkms/<version>
 
 ## Versioning
 
-Scheme `<baseline>[-<N>]`: baseline `6.4.3.x` (`6.4.3.0` = vendor/FW base, last
-digit rolls for new-kernel support), `N` fork release within it (omitted = 1).
+Scheme `<baseline>[-<N>]`: baseline `6.4.K.M` (`6.4.3.0` = vendor/FW base),
+`N` fork release within it (omitted = 1).
+
+- New-kernel support: K+1, M=0 (`6.4.3.2` → `6.4.4.0`)
+- Other releases: M+1 (`6.4.3.2` → `6.4.3.3`)
+
 Never tag below the latest release: pacman/dpkg won't upgrade. **The git tag is
 the only source of truth.** To cut a release, push `v<baseline>[-<N>]` — nothing
 in the tree needs bumping first.
 
 `.github/workflows/release.yml` derives everything from the tag:
 - `pkgver`/`pkgrel` → `sed`-patched into `PKGBUILD` before `makepkg`
-- `PACKAGE_VERSION` → `sed`-patched into the `.deb`'s `dkms.conf` (baseline only)
+- `PACKAGE_VERSION` → `scripts/build-deb.sh` patches it into the `.deb`'s `dkms.conf` (baseline only)
 - `rwnx_version_gen.h` (both modules) → regenerated; `RWNX_VERS_MOD` is the
   baseline, `RWNX_VERS_BANNER`/`RELEASE_DATE` carry the full version
 
@@ -214,6 +216,9 @@ Rotate (new key): steps 2-4, plus passphrase secret and fingerprint in
 
 Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
 PRs touching the publish files.
+
+`.deb` install/upgrade test: `scripts/test-deb.sh` (disposable Debian container);
+CI runs it on PRs touching the `.deb` files.
 
 ## Warning-Free Build
 
