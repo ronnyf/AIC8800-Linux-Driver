@@ -665,6 +665,12 @@ struct rwnx_roc_elem {
     u64 cookie;
 };
 
+/* Atomically take hw->roc_elem out of shared state (NULL if none).
+ * The caller owns the returned element: deinit its off-channel TXQ
+ * and kfree() it. Taking it under cb_lock is what stops the expiry
+ * kthread and an error path freeing the same element twice. */
+struct rwnx_roc_elem *rwnx_roc_detach(struct rwnx_hw *rwnx_hw);
+
 /* Structure containing channel survey information received from MAC */
 struct rwnx_survey_info {
     // Filled
@@ -777,6 +783,7 @@ struct rwnx_hw {
 #endif
     /* RoC Management */
     struct rwnx_roc_elem *roc_elem;             /* Information provided by cfg80211 in its remain on channel request */
+    bool roc_reserved;                          /* A RoC is in flight (send_roc not yet confirmed); slot is taken */
     u32 roc_cookie_cnt;                         /* Counter used to identify RoC request sent by cfg80211 */
 
     struct rwnx_cmd_mgr *cmd_mgr;

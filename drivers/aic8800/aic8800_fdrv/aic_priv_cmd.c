@@ -1710,13 +1710,6 @@ void set_vendor_extension_ie(char *command){
 
 }
 #endif//CONFIG_SET_VENDOR_EXTENSION_IE
-#if defined(RWNX_MON_CHAN_HAS_DEV) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
-int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy, struct net_device *dev,
-                                             struct cfg80211_chan_def *chandef);
-#else
-int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
-                                             struct cfg80211_chan_def *chandef);
-#endif
 int rwnx_atoi2(char *value, int c_len);
 
 int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val)

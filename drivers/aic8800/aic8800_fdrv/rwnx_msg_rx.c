@@ -232,8 +232,11 @@ static inline int rwnx_rx_remain_on_channel_exp_ind(struct rwnx_hw *rwnx_hw,
                                                     struct ipc_e2a_msg *msg)
 {
 #ifdef CONFIG_RWNX_FULLMAC
-    /* Retrieve the allocated RoC element */
-    struct rwnx_roc_elem *roc_elem = rwnx_hw->roc_elem;
+    /* Take the element out of shared state first: freeing it while it
+     * is still reachable from rwnx_hw->roc_elem is what let an error
+     * path in remain_on_channel_() free the same element a second
+     * time. */
+    struct rwnx_roc_elem *roc_elem = rwnx_roc_detach(rwnx_hw);
     /* Get VIF on which RoC has been started */
     struct rwnx_vif *rwnx_vif = NULL;// = container_of(roc_elem->wdev, struct rwnx_vif, wdev);
 
@@ -277,9 +280,8 @@ static inline int rwnx_rx_remain_on_channel_exp_ind(struct rwnx_hw *rwnx_hw,
         rwnx_hw->roc_cookie_cnt = 1;
     }
 
-    /* Free the allocated RoC element */
+    /* Free the allocated RoC element (already detached above) */
     kfree(roc_elem);
-    rwnx_hw->roc_elem = NULL;
 
 	AICWFDBG(LOGTRACE, "%s exit\r\n", __func__);
 #endif /* CONFIG_RWNX_FULLMAC */
