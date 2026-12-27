@@ -2197,6 +2197,12 @@ static void defrag_timeout_cb(struct timer_list *t)
 
  	AICWFDBG(LOGDEBUG, "%s:%p\r\n", __func__, defrag_ctrl);
 	spin_lock_bh(&defrag_ctrl->rwnx_hw->defrag_lock);
+	/* Teardown detached this entry and owns the free; just bail.
+	 * (list_del_init() on an already-detached entry is a no-op.) */
+	if (defrag_ctrl->detached) {
+		spin_unlock_bh(&defrag_ctrl->rwnx_hw->defrag_lock);
+		return;
+	}
 	list_del_init(&defrag_ctrl->list);
 	dev_kfree_skb(defrag_ctrl->skb);
 	kfree(defrag_ctrl);

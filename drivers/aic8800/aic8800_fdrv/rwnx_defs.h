@@ -713,6 +713,7 @@ struct defrag_ctrl_info {
     struct sk_buff *skb;
     struct timer_list defrag_timer;
     struct rwnx_hw *rwnx_hw;
+    bool detached;    /* Teardown took it off the list; callback must not free it */
 };
 
 struct amsdu_subframe_hdr {

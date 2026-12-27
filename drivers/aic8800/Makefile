@@ -7,7 +7,10 @@ obj-$(CONFIG_AIC8800_WLAN_SUPPORT) += aic8800_fdrv/
 ########## config option ##########
 export CONFIG_USE_FW_REQUEST = n
 export CONFIG_PREALLOC_RX_SKB = y
-export CONFIG_PREALLOC_TXQ = y
+# n: the prealloc TXQ is a single static buffer shared by every probe;
+# a second dongle overwrote the first device's live queues. The txq
+# array is embedded per rwnx_hw when this is off.
+export CONFIG_PREALLOC_TXQ = n
 ###################################
 
 KDIR  = /lib/modules/$(shell uname -r)/build

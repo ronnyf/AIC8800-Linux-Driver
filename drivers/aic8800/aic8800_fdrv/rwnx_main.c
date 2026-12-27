@@ -9013,17 +9013,28 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 	cancel_work_sync(&rwnx_hw->pwrloss_work);
 #endif
 
-    spin_lock_bh(&rwnx_hw->defrag_lock);
-    if (!list_empty(&rwnx_hw->defrag_list)) {
-        list_for_each_entry(defrag_ctrl, &rwnx_hw->defrag_list, list) {
-            list_del_init(&defrag_ctrl->list);
-            if (timer_pending(&defrag_ctrl->defrag_timer))
-                del_timer_sync(&defrag_ctrl->defrag_timer);
-            dev_kfree_skb(defrag_ctrl->skb);
-            kfree(defrag_ctrl);
+    /* Detach one entry at a time and free it after dropping the lock:
+     * the plain iterator reads ->next after kfree() (UAF), and
+     * del_timer_sync() under defrag_lock deadlocks against
+     * defrag_timeout_cb(), which takes the same lock. Once detached
+     * and the timer is stopped, the callback cannot run again. */
+    for (;;) {
+        spin_lock_bh(&rwnx_hw->defrag_lock);
+        if (list_empty(&rwnx_hw->defrag_list)) {
+            spin_unlock_bh(&rwnx_hw->defrag_lock);
+            break;
         }
+        defrag_ctrl = list_first_entry(&rwnx_hw->defrag_list,
+                                       struct defrag_ctrl_info, list);
+        list_del_init(&defrag_ctrl->list);
+        defrag_ctrl->detached = true;
+        spin_unlock_bh(&rwnx_hw->defrag_lock);
+
+        if (timer_pending(&defrag_ctrl->defrag_timer))
+            del_timer_sync(&defrag_ctrl->defrag_timer);
+        dev_kfree_skb(defrag_ctrl->skb);
+        kfree(defrag_ctrl);
     }
-    spin_unlock_bh(&rwnx_hw->defrag_lock);
 
 #ifdef CONFIG_DEBUG_FS
     rwnx_dbgfs_unregister(rwnx_hw);
