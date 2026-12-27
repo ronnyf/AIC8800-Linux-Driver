@@ -963,6 +963,7 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
         struct cfg80211_chan_def chandef;
 
         sta->valid = true;
+        sta->key.valid = false;
         sta->sta_idx = ind->ap_idx;
         sta->ch_idx = ind->ch_idx;
         sta->vif_idx = ind->vif_idx;
@@ -1386,6 +1387,7 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                 u8 txq_status;
 
                 rwnx_sta->valid = true;
+                rwnx_sta->key.valid = false;
                 rwnx_sta->sta_idx = ind->sta_idx;
                 rwnx_sta->ch_idx = rwnx_vif->ch_index;
                 rwnx_sta->vif_idx = ind->vif_idx;
