@@ -1,5 +1,8 @@
 #include <linux/version.h>
 #include <linux/vmalloc.h>
+#include <linux/fs.h>
+#include <linux/fs_struct.h>
+#include <linux/sched/task.h>
 #include "aicbluetooth_cmds.h"
 #include "aicwf_usb.h"
 #include "aic_txrxif.h"
@@ -246,6 +249,26 @@ void aic_bt_platform_deinit(struct aic_usb_dev *usbdev)
 #define MD5(x) x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10],x[11],x[12],x[13],x[14],x[15]
 #define MD5PINRT "file md5:%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x\r\n"
 
+#ifndef CONFIG_USE_FW_REQUEST
+/* USB probe kworkers may retain an empty root instead of the userspace root. */
+static struct file *aicwf_fw_open(const char *path, int flags, umode_t mode)
+{
+	struct path root;
+	struct file *file;
+
+#ifdef scoped_with_init_fs
+	get_fs_root(userspace_init_fs, &root);
+#else
+	task_lock(&init_task);
+	get_fs_root(init_task.fs, &root);
+	task_unlock(&init_task);
+#endif
+	file = file_open_root(&root, path, flags, mode);
+	path_put(&root);
+	return file;
+}
+#endif
+
 static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *device)
 {
 
@@ -344,7 +367,7 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *dev
 
 
     /* open the firmware file */
-    fp=filp_open(path, O_RDONLY, 0);
+    fp=aicwf_fw_open(path, O_RDONLY, 0);
     if(IS_ERR(fp) || (!fp)){
             AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
             if(IS_ERR(fp))

@@ -15,6 +15,7 @@
 #include <linux/kernel.h>
 #include <linux/pci.h>
 #include <linux/string.h>
+#include <linux/types.h>
 #include "lmac_msg.h"
 
 
@@ -93,6 +94,7 @@ typedef enum {
 
 
 struct rwnx_hw;
+struct file;
 
 /**
  * struct rwnx_plat - Operation pointers for RWNX PCI platform
@@ -186,6 +188,7 @@ int rwnx_atoi(char *value);
 int rwnx_atoi2(char *value, int c_len);
 void get_userconfig_xtal_cap(xtal_cap_conf_t *xtal_cap);
 
+struct file *aicwf_fw_open(const char *path, int flags, umode_t mode);
 int rwnx_request_firmware_common(struct rwnx_hw *rwnx_hw, u32** buffer, const char *filename);
 void rwnx_release_firmware_common(u32** buffer);
 void rwnx_plat_userconfig_parsing_8800d80x2(char *buffer, int size);
