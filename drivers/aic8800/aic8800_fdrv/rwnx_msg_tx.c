@@ -19,6 +19,7 @@
 #endif //(CONFIG_RWNX_BFMER)
 #include "rwnx_compat.h"
 #include "rwnx_cmds.h"
+#include "rwnx_platform.h"
 
 static struct rwnx_cmd *rwnx_cmd_malloc(void);
 void rwnx_cmd_free(struct rwnx_cmd *cmd);
@@ -1177,7 +1178,7 @@ int rwnx_rf_write_file(void *buf, int buf_len)
 	len = snprintf(path, FW_PATH_MAX_LEN_RF, "%s/%s", aic_fw_path, FW_RF_CALIB_FILE);
 	AICWFDBG(LOGINFO, "%s: path=%s\n", __func__,path);
 	
-	fp = filp_open(path, O_RDWR | O_CREAT, 0644);
+	fp = aicwf_fw_open(path, O_RDWR | O_CREAT, 0644);
 	if (IS_ERR(fp)) {
 	  AICWFDBG(LOGINFO, "fp open fial\n");
 	  __putname(path);
@@ -1222,7 +1223,7 @@ int is_file_exist_rf(char* name)
 
     len = snprintf(path, FW_PATH_MAX_LEN_RF, "%s/%s", aic_fw_path, name);
 
-    fp = filp_open(path, O_RDONLY, 0);
+    fp = aicwf_fw_open(path, O_RDONLY, 0);
     if (IS_ERR(fp)) {
         __putname(path);
         fp = NULL;
@@ -1319,7 +1320,7 @@ int rwnx_send_rf_calib_req(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_cfm *
 				return -2;
 			}
 
-			fp = filp_open(path, O_RDONLY, 0);
+			fp = aicwf_fw_open(path, O_RDONLY, 0);
 			if (IS_ERR_OR_NULL(fp)) 
 			{
 				AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, FW_RF_CALIB_FILE);
