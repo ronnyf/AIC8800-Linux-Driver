@@ -183,7 +183,7 @@ in the tree needs bumping first.
 
 `.github/workflows/release.yml` derives everything from the tag:
 - `pkgver`/`pkgrel` → `sed`-patched into `PKGBUILD` before `makepkg`
-- `PACKAGE_VERSION` → `sed`-patched into the `.deb`'s `dkms.conf` (baseline only)
+- `PACKAGE_VERSION` → `scripts/build-deb.sh` patches it into the `.deb`'s `dkms.conf` (baseline only)
 - `rwnx_version_gen.h` (both modules) → regenerated; `RWNX_VERS_MOD` is the
   baseline, `RWNX_VERS_BANNER`/`RELEASE_DATE` carry the full version
 
@@ -214,6 +214,9 @@ Rotate (new key): steps 2-4, plus passphrase secret and fingerprint in
 
 Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
 PRs touching the publish files.
+
+`.deb` install/upgrade test: `scripts/test-deb.sh` (disposable Debian container);
+CI runs it on PRs touching the `.deb` files.
 
 ## Warning-Free Build
 
