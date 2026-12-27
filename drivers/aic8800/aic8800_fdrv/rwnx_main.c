@@ -1468,10 +1468,22 @@ static int rwnx_close(struct net_device *dev)
     }
 #endif
 
-    if (rwnx_hw->roc_elem && (rwnx_hw->roc_elem->wdev == &rwnx_vif->wdev)) {
-		AICWFDBG(LOGINFO, "%s clear roc\n", __func__);
-        /* Initialize RoC element pointer to NULL, indicate that RoC can be started */
-        rwnx_hw->roc_elem = NULL;
+    {
+        struct rwnx_roc_elem *roc_elem;
+
+        spin_lock_bh(&rwnx_hw->cb_lock);
+        roc_elem = rwnx_hw->roc_elem;
+        if (roc_elem && roc_elem->wdev == &rwnx_vif->wdev) {
+            rwnx_hw->roc_elem = NULL;
+            rwnx_hw->roc_ending = true;
+        } else
+            roc_elem = NULL;
+        spin_unlock_bh(&rwnx_hw->cb_lock);
+
+        if (roc_elem) {
+            AICWFDBG(LOGINFO, "%s clear roc\n", __func__);
+            rwnx_roc_end(rwnx_hw, roc_elem);
+        }
     }
 
     /* Ensure that we won't process disconnect ind */
@@ -4149,20 +4161,6 @@ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
 }
 
 
-#if defined(RWNX_MON_CHAN_HAS_DEV) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
-int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
-                                             struct net_device *dev,
-                                             struct cfg80211_chan_def *chandef)
-{
-    return rwnx_cfg80211_set_monitor_channel(wiphy, dev, chandef);
-}
-#else
-int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
-                                             struct cfg80211_chan_def *chandef)
-{
-    return rwnx_cfg80211_set_monitor_channel(wiphy, chandef);
-}
-#endif
 
 
 /**
@@ -4349,6 +4347,40 @@ static int rwnx_cfg80211_set_txq_params(struct wiphy *wiphy, struct net_device *
 }
 
 
+struct rwnx_roc_elem *rwnx_roc_detach(struct rwnx_hw *rwnx_hw)
+{
+    struct rwnx_roc_elem *roc_elem;
+
+    spin_lock_bh(&rwnx_hw->cb_lock);
+    roc_elem = rwnx_hw->roc_elem;
+    rwnx_hw->roc_elem = NULL;
+    if (roc_elem)
+        rwnx_hw->roc_ending = true;
+    spin_unlock_bh(&rwnx_hw->cb_lock);
+    return roc_elem;
+}
+
+void rwnx_roc_end(struct rwnx_hw *rwnx_hw, struct rwnx_roc_elem *roc_elem)
+{
+    /* Internal mgmt RoC, or never got on channel: cfg80211 not told */
+    if (!roc_elem->mgmt_roc && roc_elem->on_chan)
+        cfg80211_remain_on_channel_expired(roc_elem->wdev, RWNX_ROC_COOKIE(rwnx_hw, roc_elem),
+                                           roc_elem->chan, GFP_ATOMIC);
+
+    rwnx_txq_offchan_deinit(container_of(roc_elem->wdev, struct rwnx_vif, wdev));
+
+    /* Cookie can not be 0 */
+    if (++rwnx_hw->roc_cookie_cnt == 0)
+        rwnx_hw->roc_cookie_cnt = 1;
+
+    kfree(roc_elem);
+
+    /* slot stays busy until txq deinit and cookie bump are done */
+    spin_lock_bh(&rwnx_hw->cb_lock);
+    rwnx_hw->roc_ending = false;
+    spin_unlock_bh(&rwnx_hw->cb_lock);
+}
+
 /**
  * @remain_on_channel: Request the driver to remain awake on the specified
  *	channel for the specified duration to complete an off-channel
@@ -4368,6 +4400,7 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
     struct rwnx_roc_elem *roc_elem;
     struct mm_add_if_cfm add_if_cfm;
     struct mm_remain_on_channel_cfm roc_cfm;
+    u64 roc_cookie;
     int error;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
@@ -4381,28 +4414,16 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
     trace_roc(rwnx_vif->vif_index, chan->center_freq, duration);
 #endif
 
-#if 1// Fix up layer to send 50ms duration.
-	if(duration < 100){
-		AICWFDBG(LOGINFO, "%s duration time change to 200ms \r\n", __func__);
-		duration = 200;
-	}
-#endif
-
-    /* Check that no other RoC procedure has been launched */
-    if (rwnx_hw->roc_elem) {
-        msleep(2);
-        if (rwnx_hw->roc_elem) {
-			AICWFDBG(LOGERROR, "remain_on_channel fail\n");
-#if 0//AIDEN test
-			roc_elem = rwnx_hw->roc_elem;
-			kfree(roc_elem);
-			rwnx_hw->roc_elem = NULL;
-			//msleep(500);
-#else
-            return -EBUSY;
-#endif
-        }
+    /* Single RoC slot. roc_reserved holds it across the blocking send, even
+     * if expiry or vif-down detach roc_elem meanwhile */
+    spin_lock_bh(&rwnx_hw->cb_lock);
+    if (rwnx_hw->roc_elem || rwnx_hw->roc_reserved || rwnx_hw->roc_ending) {
+        spin_unlock_bh(&rwnx_hw->cb_lock);
+        AICWFDBG(LOGERROR, "remain_on_channel fail\n");
+        return -EBUSY;
     }
+    rwnx_hw->roc_reserved = true;
+    spin_unlock_bh(&rwnx_hw->cb_lock);
 	//msleep(500);
 	AICWFDBG(LOGINFO, "remain:%d,%d,%d,duration:%d\n",rwnx_vif->vif_index, rwnx_vif->is_p2p_vif, rwnx_hw->is_p2p_alive, duration);
 	//if (rwnx_vif->is_p2p_vif) {
@@ -4416,11 +4437,9 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
 		if (!rwnx_hw->is_p2p_alive) {
 			error = rwnx_send_add_if (rwnx_hw, rwnx_vif->wdev.address, //wdev->netdev->dev_addr,
 								  RWNX_VIF_TYPE(rwnx_vif), false, &add_if_cfm);
-			if (error)
-				return -EIO;
-
-			if (add_if_cfm.status != 0) {
-				return -EIO;
+			if (error || add_if_cfm.status != 0) {
+				error = -EIO;
+				goto out;
 			}
             /* Save the index retrieved from LMAC */
             spin_lock_bh(&rwnx_hw->cb_lock);
@@ -4430,17 +4449,11 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
             rwnx_hw->vif_table[add_if_cfm.inst_nbr] = rwnx_vif;
             spin_unlock_bh(&rwnx_hw->cb_lock);
             rwnx_hw->is_p2p_alive = 1;
-#ifndef CONFIG_USE_P2P0
-            mod_timer(&rwnx_hw->p2p_alive_timer, jiffies + msecs_to_jiffies(1000));
-            atomic_set(&rwnx_hw->p2p_alive_timer_count, 0);
-#endif
         }
-        else {
 #ifndef CONFIG_USE_P2P0
-            mod_timer(&rwnx_hw->p2p_alive_timer, jiffies + msecs_to_jiffies(1000));
-            atomic_set(&rwnx_hw->p2p_alive_timer_count, 0);
+        mod_timer(&rwnx_hw->p2p_alive_timer, jiffies + msecs_to_jiffies(1000));
+        atomic_set(&rwnx_hw->p2p_alive_timer_count, 0);
 #endif
-        }
     }
 
     /* Allocate a temporary RoC element */
@@ -4448,7 +4461,8 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
 
     /* Verify that element has well been allocated */
     if (!roc_elem) {
-        return -ENOMEM;
+        error = -ENOMEM;
+        goto out;
     }
 
     /* Initialize the RoC information element */
@@ -4457,36 +4471,38 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
     roc_elem->duration = duration;
     roc_elem->mgmt_roc = mgmt_roc_flag;
     roc_elem->on_chan = false;
-    /* Cookie to report to cfg80211 on ready/expiry: the pre-assigned value
-     * on 7.3+, 0 otherwise (see the note above the wrappers). */
     roc_elem->cookie = kcookie;
 
     /* Initialize the OFFCHAN TX queue to allow off-channel transmissions */
     rwnx_txq_offchan_init(rwnx_vif);
 
-    /* Forward the information to the FMAC */
+    /* Publish before send: the channel switch and expiry indications can
+     * beat this thread waking from the confirm */
+    roc_cookie = rwnx_hw->roc_cookie_cnt;
+    spin_lock_bh(&rwnx_hw->cb_lock);
     rwnx_hw->roc_elem = roc_elem;
+    spin_unlock_bh(&rwnx_hw->cb_lock);
+
+    /* Forward the information to the FMAC */
     error = rwnx_send_roc(rwnx_hw, rwnx_vif, chan, duration, &roc_cfm);
+    if (!error && roc_cfm.status)
+        error = -EBUSY;
 
-    /* If no error, keep all the information for handling of end of procedure */
-    if (error == 0) {
-
-        /* Set the cookie value */
-        *cookie = (u64)(rwnx_hw->roc_cookie_cnt);
-        if(roc_cfm.status) {
-            // failed to roc
-            rwnx_hw->roc_elem = NULL;
-            kfree(roc_elem);
-            rwnx_txq_offchan_deinit(rwnx_vif);
-            return -EBUSY;
-        }
+    if (!error) {
+        /* cfg80211 reads *cookie only on success */
+        *cookie = roc_cookie;
     } else {
-        /* Free the allocated element */
-        rwnx_hw->roc_elem = NULL;
-        kfree(roc_elem);
-        rwnx_txq_offchan_deinit(rwnx_vif);
+        /* NULL if expiry or vif-down already took it */
+        /* rwnx_roc_end: ready_on_channel may already have been sent */
+        roc_elem = rwnx_roc_detach(rwnx_hw);
+        if (roc_elem)
+            rwnx_roc_end(rwnx_hw, roc_elem);
     }
 
+out:
+    spin_lock_bh(&rwnx_hw->cb_lock);
+    rwnx_hw->roc_reserved = false;
+    spin_unlock_bh(&rwnx_hw->cb_lock);
     return error;
 }
 
@@ -4503,8 +4519,8 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
  * it is a pre-assigned input. cfg80211 matches the later
  * cfg80211_ready_on_channel()/cfg80211_remain_on_channel_expired() calls against
  * that pre-assigned value, so the 7.3 branch hands it to the _() helper as
- * kcookie, which stores it in roc_elem->cookie; RWNX_ROC_COOKIE() in
- * rwnx_msg_rx.c is what gets reported. On older kernels kcookie stays 0 and
+ * kcookie, which stores it in roc_elem->cookie; RWNX_ROC_COOKIE() is what gets
+ * reported. On older kernels kcookie stays 0 and
  * the reported cookie remains the driver's own roc_cookie_cnt, as before.
  */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
@@ -4515,6 +4531,9 @@ rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy, struct wireless_dev *wdev,
                                 const u8 *rx_addr __always_unused)
 {
         u64 unused;
+        /* floor here, not in _(): internal mgmt RoC wants 30 ms */
+        if (duration < 100)
+            duration = 200;
         return rwnx_cfg80211_remain_on_channel_(wiphy, wdev, chan, duration,
                                                 &unused, false, cookie);
 }
@@ -4528,6 +4547,8 @@ rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy, struct wireless_dev *wdev,
                             #endif
                                 )
 {
+        if (duration < 100)
+            duration = 200;
         return rwnx_cfg80211_remain_on_channel_(wiphy, wdev, chan, duration,
                                                 cookie, false, 0);
 }
@@ -4546,6 +4567,9 @@ static int rwnx_cfg80211_cancel_remain_on_channel(struct wiphy *wiphy,
                                                   u64 cookie)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+    struct rwnx_roc_elem *roc_elem;
+    bool no_ind;
+    int error;
 #ifdef CREATE_TRACE_POINTS
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0)
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
@@ -4558,13 +4582,34 @@ static int rwnx_cfg80211_cancel_remain_on_channel(struct wiphy *wiphy,
     /* For debug purpose (use ftrace kernel option) */
     trace_cancel_roc(rwnx_vif->vif_index);
 #endif
-    /* Check if a RoC procedure is pending */
-    if (!rwnx_hw->roc_elem) {
+    /* firmware cancel carries no cookie: a stale one would kill a newer RoC */
+    spin_lock_bh(&rwnx_hw->cb_lock);
+    roc_elem = rwnx_hw->roc_elem;
+    if (!roc_elem) {
+        spin_unlock_bh(&rwnx_hw->cb_lock);
         return 0;
     }
+    if (cookie != RWNX_ROC_COOKIE(rwnx_hw, roc_elem)) {
+        spin_unlock_bh(&rwnx_hw->cb_lock);
+        return -ENOENT;
+    }
+    spin_unlock_bh(&rwnx_hw->cb_lock);
 
-    /* Forward the information to the FMAC */
-    return rwnx_send_cancel_roc(rwnx_hw);
+    /* The expiry IND does the teardown. Detaching here would let the late
+     * IND of this RoC end the next one */
+    error = rwnx_send_cancel_roc(rwnx_hw);
+
+    no_ind = error;
+#ifdef AICWF_USB_SUPPORT
+    /* send returns 0 with bus down */
+    no_ind |= rwnx_hw->usbdev->state == USB_DOWN_ST;
+#endif
+    if (no_ind) {
+        roc_elem = rwnx_roc_detach(rwnx_hw);
+        if (roc_elem)
+            rwnx_roc_end(rwnx_hw, roc_elem);
+    }
+    return error;
 }
 
 #define IS_2P4GHZ(n) (n >= 2412 && n <= 2484)
@@ -4743,6 +4788,8 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
     #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
     struct ieee80211_mgmt *mgmt = (void *)buf;
     bool ap = false;
+    struct wireless_dev *roc_wdev = NULL;
+    u32 roc_freq = 0;
     #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
     bool offchan = false;
     #endif
@@ -4798,19 +4845,22 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
         return -EINVAL;
     }
 
-    /* Check that a RoC is already pending */
+    /* Check that a RoC is already pending. Expiry or vif-down may free it */
+    spin_lock_bh(&rwnx_hw->cb_lock);
     if (rwnx_hw->roc_elem) {
+        roc_wdev = rwnx_hw->roc_elem->wdev;
+        roc_freq = rwnx_hw->roc_elem->chan->center_freq;
+    }
+    spin_unlock_bh(&rwnx_hw->cb_lock);
+
+    if (roc_wdev) {
         /* Get VIF used for current ROC */
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0))
-        struct rwnx_vif *rwnx_roc_vif = netdev_priv(rwnx_hw->roc_elem->wdev->netdev);
-#else
-        struct rwnx_vif *rwnx_roc_vif = container_of(rwnx_hw->roc_elem->wdev, struct rwnx_vif, wdev);//netdev_priv(rwnx_hw->roc_elem->wdev->netdev);
-#endif
+        struct rwnx_vif *rwnx_roc_vif = container_of(roc_wdev, struct rwnx_vif, wdev);
 
         /* Check if RoC channel is the same than the required one */
-        if ((rwnx_hw->roc_elem->chan->center_freq != channel->center_freq)
+        if ((roc_freq != channel->center_freq)
             || (rwnx_vif->vif_index != rwnx_roc_vif->vif_index)) {
-            AICWFDBG(LOGERROR, "mgmt rx chan invalid: %d, %d", rwnx_hw->roc_elem->chan->center_freq, channel->center_freq);
+            AICWFDBG(LOGERROR, "mgmt rx chan invalid: %d, %d", roc_freq, channel->center_freq);
             return -EINVAL;
         }
     } else {
@@ -8516,7 +8566,6 @@ static void aic_ipc_setting(struct rwnx_vif *rwnx_vif){
 #endif
 extern int get_adap_test(void);
 
-extern void *aicwf_prealloc_txq_alloc(size_t size);
 extern int aicwf_vendor_init(struct wiphy *wiphy);
 extern char default_ccode[];
 int rwnx_cfg80211_init(struct rwnx_plat *rwnx_plat, void **platform_data)
@@ -8635,10 +8684,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
     }
 
     rwnx_hwq_init(rwnx_hw);
-
-#ifdef CONFIG_PREALLOC_TXQ
-    rwnx_hw->txq = (struct rwnx_txq*)aicwf_prealloc_txq_alloc(sizeof(struct rwnx_txq)*NX_NB_TXQ);
-#endif
 
     for (i = 0; i < NX_NB_TXQ; i++) {
         rwnx_hw->txq[i].idx = TXQ_INACTIVE;
@@ -9028,18 +9073,6 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 	cancel_work_sync(&rwnx_hw->pwrloss_work);
 #endif
 
-    spin_lock_bh(&rwnx_hw->defrag_lock);
-    if (!list_empty(&rwnx_hw->defrag_list)) {
-        list_for_each_entry(defrag_ctrl, &rwnx_hw->defrag_list, list) {
-            list_del_init(&defrag_ctrl->list);
-            if (timer_pending(&defrag_ctrl->defrag_timer))
-                del_timer_sync(&defrag_ctrl->defrag_timer);
-            dev_kfree_skb(defrag_ctrl->skb);
-            kfree(defrag_ctrl);
-        }
-    }
-    spin_unlock_bh(&rwnx_hw->defrag_lock);
-
 #ifdef CONFIG_DEBUG_FS
     rwnx_dbgfs_unregister(rwnx_hw);
 #endif
@@ -9051,6 +9084,29 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 		AICWFDBG(LOGINFO, "%s wiphy_unregister \r\n", __func__);
     	wiphy_unregister(rwnx_hw->wiphy);
 	}
+
+#ifdef AICWF_USB_SUPPORT
+    /* last fw reply was above; rmmod gets here with RX still live */
+    aicwf_usb_rx_quiesce(rwnx_hw->usbdev);
+#endif
+
+    /* RX stopped: no new entries. unlink under lock, sync outside it:
+     * defrag_timeout_cb() takes defrag_lock and skips unlinked entries */
+    for (;;) {
+        spin_lock_bh(&rwnx_hw->defrag_lock);
+        defrag_ctrl = list_first_entry_or_null(&rwnx_hw->defrag_list,
+                                               struct defrag_ctrl_info, list);
+        if (defrag_ctrl)
+            list_del_init(&defrag_ctrl->list);
+        spin_unlock_bh(&rwnx_hw->defrag_lock);
+        if (!defrag_ctrl)
+            break;
+
+        del_timer_sync(&defrag_ctrl->defrag_timer);
+        dev_kfree_skb(defrag_ctrl->skb);
+        kfree(defrag_ctrl);
+    }
+
     rwnx_radar_detection_deinit(&rwnx_hw->radar);
     rwnx_platform_off(rwnx_hw, NULL);
     kmem_cache_destroy(rwnx_hw->sw_txhdr_cache);

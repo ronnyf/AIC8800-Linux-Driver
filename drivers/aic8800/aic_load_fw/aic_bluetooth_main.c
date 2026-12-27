@@ -6,7 +6,6 @@
 #include "rwnx_version_gen.h"
 #include "aicwf_rx_prealloc.h"
 #include "aicwf_debug.h"
-#include "aicwf_txq_prealloc.h"
 
 
 #define DRV_CONFIG_FW_NAME             "fw.bin"
@@ -58,10 +57,6 @@ static void __exit aic_bluetooth_mod_exit(void)
     
 #ifdef CONFIG_PREALLOC_RX_SKB
     aicwf_prealloc_exit();
-#endif
-
-#ifdef CONFIG_PREALLOC_TXQ
-    aicwf_prealloc_txq_free();
 #endif
 }
 

@@ -214,9 +214,10 @@ void aicwf_bus_deinit(struct device *dev)
 
 #ifdef AICWF_USB_SUPPORT
     usb = bus_if->bus_priv.usb;
-	aicwf_usb_cancel_all_urbs(usb);//AIDEN
+    aicwf_usb_rx_quiesce(usb);
 
-    if(g_rwnx_plat && g_rwnx_plat->enabled){
+    /* per device: g_rwnx_plat is whichever dongle probed last */
+    if (usb->rwnx_hw && usb->rwnx_hw->plat->enabled) {
         rwnx_platform_deinit(usb->rwnx_hw);
     }else{
     	AICWFDBG(LOGINFO, "%s g_rwnx_plat->enabled is false\r\n", __func__);
@@ -225,6 +226,8 @@ void aicwf_bus_deinit(struct device *dev)
 #endif
 #ifdef AICWF_SDIO_SUPPORT
     sdiodev =bus_if->bus_priv.sdio;
+    if (sdiodev->rx_priv)
+        aicwf_rx_stop_threads(sdiodev->rx_priv);
     if(g_rwnx_plat && g_rwnx_plat->enabled)
         rwnx_platform_deinit(sdiodev->rwnx_hw);
 #endif
@@ -1056,6 +1059,55 @@ static void aicwf_recvframe_queue_deinit(struct list_head *q)
     }
 }
 #endif
+/* Separate from aicwf_rx_deinit(): platform deinit still needs rx_priv.
+ * Safe to call twice */
+void aicwf_rx_stop_threads(struct aicwf_rx_priv* rx_priv)
+{
+#ifdef AICWF_SDIO_SUPPORT
+    if (rx_priv->sdiodev->bus_if->busrx_thread) {
+        complete_all(&rx_priv->sdiodev->bus_if->busrx_trgg);
+        kthread_stop(rx_priv->sdiodev->bus_if->busrx_thread);
+        rx_priv->sdiodev->bus_if->busrx_thread = NULL;
+    }
+#endif
+#ifdef AICWF_USB_SUPPORT
+    if (rx_priv->usbdev->bus_if->busrx_thread) {
+        complete_all(&rx_priv->usbdev->bus_if->busrx_trgg);
+		kthread_stop(rx_priv->usbdev->bus_if->busrx_thread);
+        rx_priv->usbdev->bus_if->busrx_thread = NULL;
+    }
+#ifdef CONFIG_USB_MSG_IN_EP
+	if(rx_priv->usbdev->msg_in_pipe){
+		if (rx_priv->usbdev->bus_if->msg_busrx_thread) {
+			complete_all(&rx_priv->usbdev->bus_if->msg_busrx_trgg);
+			kthread_stop(rx_priv->usbdev->bus_if->msg_busrx_thread);
+			rx_priv->usbdev->bus_if->msg_busrx_thread = NULL;
+		}
+	}
+#endif
+#endif
+}
+
+#ifdef AICWF_USB_SUPPORT
+/* stop all RX work that touches rwnx_hw; before wiphy_free. Idempotent */
+void aicwf_usb_rx_quiesce(struct aic_usb_dev *usb)
+{
+#ifdef AICWF_RX_REORDER
+    struct reord_ctrl_info *reord_info, *tmp;
+#endif
+
+    aicwf_bus_stop(usb->bus_if);
+    aicwf_usb_cancel_all_urbs(usb);
+    if (!usb->rx_priv)
+        return;
+    aicwf_rx_stop_threads(usb->rx_priv);
+#ifdef AICWF_RX_REORDER
+    list_for_each_entry_safe(reord_info, tmp, &usb->rx_priv->stas_reord_list, list)
+        reord_deinit_sta(usb->rx_priv, reord_info);
+#endif
+}
+#endif
+
 void aicwf_rx_deinit(struct aicwf_rx_priv* rx_priv)
 {
 #ifdef AICWF_RX_REORDER
@@ -1070,31 +1122,11 @@ void aicwf_rx_deinit(struct aicwf_rx_priv* rx_priv)
 
 #endif
 	AICWFDBG(LOGINFO, "stio rx thread\n");
-#ifdef AICWF_SDIO_SUPPORT
-    if (rx_priv->sdiodev->bus_if->busrx_thread) {
-        complete_all(&rx_priv->sdiodev->bus_if->busrx_trgg);
-        kthread_stop(rx_priv->sdiodev->bus_if->busrx_thread);
-        rx_priv->sdiodev->bus_if->busrx_thread = NULL;
-    }
-#endif
+    aicwf_rx_stop_threads(rx_priv);
 #ifdef AICWF_USB_SUPPORT
 
 #ifdef CONFIG_RX_TASKLET//AIDEN tasklet
 	tasklet_kill(&rx_priv->usbdev->recv_tasklet);
-#endif
-    if (rx_priv->usbdev->bus_if->busrx_thread) {
-        complete_all(&rx_priv->usbdev->bus_if->busrx_trgg);
-		kthread_stop(rx_priv->usbdev->bus_if->busrx_thread);
-        rx_priv->usbdev->bus_if->busrx_thread = NULL;
-    }
-#ifdef CONFIG_USB_MSG_IN_EP
-	if(rx_priv->usbdev->msg_in_pipe){
-		if (rx_priv->usbdev->bus_if->msg_busrx_thread) {
-			complete_all(&rx_priv->usbdev->bus_if->msg_busrx_trgg);
-			kthread_stop(rx_priv->usbdev->bus_if->msg_busrx_thread);
-			rx_priv->usbdev->bus_if->msg_busrx_thread = NULL;
-		}
-	}
 #endif
 #ifdef CONFIG_USB_RX_REASSEMBLE
     if (rx_priv->rx_reassemble_skb) {
