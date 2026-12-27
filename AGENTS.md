@@ -85,6 +85,7 @@ Key files: `rwnx_main.c`, `rwnx_tx.c/rwnx_rx.c`, `rwnx_msg_tx.c/rwnx_msg_rx.c`, 
 ## Kernel Compatibility
 
 - Tested: CachyOS kernel 6.19.12-1-cachyos (clang 22.1.x), Arch Linux kernel 6.17.1-arch1-1  
+- Build-verified: CachyOS kernel 7.4.0-6-cachyos, CachyOS kernel 7.3.3-1-cachyos, Arch kernel 7.2.14-arch1-1 (cfg80211 7.3/7.4 API changes; 7.4 build only, earlier runtime-verified by contributors on Nobara/Fedora 44)  
 - Compatibility macros in `rwnx_compat.h`/`rwnx_defs.h`  
   `HIGH_KERNEL_VERSION=KERNEL_VERSION(6,0,0)`  
   `HIGH_KERNEL_VERSION2=KERNEL_VERSION(6,1,0)`  
@@ -161,15 +162,38 @@ dmesg | tail -20
 makepkg -f
 
 # Install (users)
-sudo pacman -U aic8800-fdrv-dkms-6.4.3.0-3-x86_64.pkg.tar.zst
+sudo pacman -U aic8800-fdrv-dkms-<pkgver>-<pkgrel>-any.pkg.tar.zst
 
 # Manual DKMS
 sudo dkms add ./
-sudo dkms build aic8800-fdrv-dkms/6.4.3.0
-sudo dkms install aic8800-fdrv-dkms/6.4.3.0
+sudo dkms build aic8800-fdrv-dkms/<version>    # PACKAGE_VERSION in dkms.conf
+sudo dkms install aic8800-fdrv-dkms/<version>
 ```
 
 **User dependencies**: `dkms`, `linux-headers`, `clang` (for clang-built kernels)
+
+## Versioning
+
+Scheme `<baseline>[-<N>]`: baseline `6.4.3.x` (`6.4.3.0` = vendor/FW base, last
+digit rolls for new-kernel support), `N` fork release within it (omitted = 1).
+Never tag below the latest release: pacman/dpkg won't upgrade. **The git tag is
+the only source of truth.** To cut a release, push `v<baseline>[-<N>]` — nothing
+in the tree needs bumping first.
+
+`.github/workflows/release.yml` derives everything from the tag:
+- `pkgver`/`pkgrel` → `sed`-patched into `PKGBUILD` before `makepkg`
+- `PACKAGE_VERSION` → `sed`-patched into the `.deb`'s `dkms.conf` (baseline only)
+- `rwnx_version_gen.h` (both modules) → regenerated; `RWNX_VERS_MOD` is the
+  baseline, `RWNX_VERS_BANNER`/`RELEASE_DATE` carry the full version
+
+The committed `PKGBUILD` `pkgver`/`pkgrel` and `rwnx_version_gen.h` values are
+cosmetic defaults — overwritten every release, so drift in them is harmless.
+
+**Repo setting, not in the tree**: the `github-pages` environment must allow the
+`v*` tag, else `publish-repo` is rejected ("not allowed to deploy to github-pages
+due to environment protection rules") while `release`/`deb` still succeed —
+release published, pacman repo stale. Settings → Environments → github-pages →
+deployment branches and tags needs `branch: main` **and** `tag: v*`.
 
 ## Warning-Free Build
 

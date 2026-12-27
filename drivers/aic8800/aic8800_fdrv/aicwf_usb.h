@@ -26,11 +26,19 @@
 
 #define USB_PRODUCT_ID_TENDA            0x001f
 
+/* AIC8800DC under non-AIC vendor IDs; without these 0147/0013 hit the D81
+ * catch-all in chipmatch and 88e5 matches no branch */
+#define USB_PRODUCT_ID_TP_8800DC        0x0147
+#define USB_PRODUCT_ID_TENDA_8800DC     0x0013
+/* UGREEN AX300: MSC installer is a69c:572a, wifi mode re-enumerates as 368b:88e5 */
+#define USB_PRODUCT_ID_AIC8800DC_V2     0x88e5
+
 #ifndef CONFIG_USB_BT
 #define USB_PRODUCT_ID_AIC8800          0x8800
 #define USB_PRODUCT_ID_AIC8801          0x8801
 #define USB_PRODUCT_ID_AIC8800DC        0x88dc
 #define USB_PRODUCT_ID_AIC8800DW        0x88dd
+#define USB_PRODUCT_ID_AIC8800D80       0x8d80
 #define USB_PRODUCT_ID_AIC8800D81       0x8d81
 #define USB_PRODUCT_ID_AIC8800D81X2     0x8d91
 #define USB_PRODUCT_ID_AIC8800D89X2     0x8d99
@@ -38,6 +46,7 @@
 #define USB_PRODUCT_ID_AIC8801          0x8801
 #define USB_PRODUCT_ID_AIC8800DC        0x88dc
 #define USB_PRODUCT_ID_AIC8800DW        0x88dd
+#define USB_PRODUCT_ID_AIC8800D80       0x8d80
 #define USB_PRODUCT_ID_AIC8800D81       0x8d81
 #define USB_PRODUCT_ID_AIC8800D41       0x8d41
 #define USB_PRODUCT_ID_AIC8800D81X2     0x8d91
@@ -46,6 +55,7 @@
 #define USB_PRODUCT_ID_AIC8800D84		0x8d84
 #define USB_PRODUCT_ID_AIC8800D85		0x8d85
 #define USB_PRODUCT_ID_AIC8800D88		0x8d88
+#define USB_PRODUCT_ID_AIC8800D8A		0x8d8a
 #endif
 
 enum AICWF_IC{

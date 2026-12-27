@@ -285,9 +285,11 @@ struct rwnx_bcn {
  * struct rwnx_key - Key information
  *
  * @hw_idx: Idx of the key from hardware point of view
+ * @valid: installed in FW
  */
 struct rwnx_key {
     u8 hw_idx;
+    bool valid;
 };
 
 /**
@@ -658,6 +660,9 @@ struct rwnx_roc_elem {
     bool mgmt_roc;
     /* Indicate if we have switch on the RoC channel */
     bool on_chan;
+    /* Cookie reported to cfg80211 on ready/expiry: the pre-assigned value on
+     * 7.3+, 0 otherwise (the reported value is RWNX_ROC_COOKIE()). */
+    u64 cookie;
 };
 
 /* Structure containing channel survey information received from MAC */

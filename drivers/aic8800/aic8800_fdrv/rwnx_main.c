@@ -552,6 +552,8 @@ module_param(dynamic_pwr, int, 0660);
 
 int testmode = 0;
 char aic_fw_path[200];
+char aic_fw_path_override[200];
+module_param_string(aic_fw_path, aic_fw_path_override, sizeof(aic_fw_path_override), 0660);
 
 void rwnx_skb_align_8bytes(struct sk_buff *skb){
 #ifdef CONFIG_ALIGN_8BYTES
@@ -1199,6 +1201,8 @@ static int rwnx_open(struct net_device *dev)
 			break;
 		}
 	}
+    memset(rwnx_vif->key, 0, sizeof(rwnx_vif->key));
+
     // Check if it is the first opened VIF
     if (rwnx_hw->vif_started == 0)
     {
@@ -2444,6 +2448,7 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 	        return ret;
 	    }
 		vif->rwnx_hw->vif_table[vif->vif_index] = NULL;
+		memset(vif->key, 0, sizeof(vif->key));
 		AICWFDBG(LOGINFO, "change_if from %d \n", vif->vif_index);
 	    if ((ret = rwnx_send_add_if(vif->rwnx_hw, vif->wdev.address,
 	                                              RWNX_VIF_TYPE(vif), p2p, &add_if_cfm))) {
@@ -2639,7 +2644,6 @@ static int rwnx_cfg80211_scan(struct wiphy *wiphy,
     return 0;
 }
 
-bool key_flag = false;
 /**
  * @add_key: add a key with the given parameters. @mac_addr will be %NULL
  *	when adding a group key.
@@ -2653,7 +2657,11 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                  int link_id,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+                                 u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr,
+#else
                                  u8 key_index, bool pairwise, const u8 *mac_addr,
+#endif
                                  struct key_params *params)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -2669,6 +2677,12 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
     struct rwnx_key *rwnx_key;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+    /* FW: pairwise vs group only */
+    bool pairwise = (key_type == NL80211_KEYTYPE_PAIRWISE ||
+                     key_type == NL80211_KEYTYPE_PEERKEY);
+#endif
 
     if (mac_addr) {
         sta = rwnx_get_sta(rwnx_hw, mac_addr);
@@ -2723,7 +2737,6 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
         return -EINVAL;
     }
 
-    key_flag = false;
     if ((error = rwnx_send_key_add(rwnx_hw, vif->vif_index,
                                    (sta ? sta->sta_idx : 0xFF), pairwise,
                                    (u8 *)params->key, params->key_len,
@@ -2737,49 +2750,10 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
 
     /* Save the index retrieved from LMAC */
     rwnx_key->hw_idx = key_add_cfm.hw_key_idx;
+    rwnx_key->valid = true;
 
     return 0;
 }
-
-/**
- * @get_key: get information about the key with the given parameters.
- *	@mac_addr will be %NULL when requesting information for a group
- *	key. All pointers given to the @callback function need not be valid
- *	after it returns. This function should return an error if it is
- *	not possible to retrieve the key, -ENOENT if it doesn't exist.
- *
- */
-static int rwnx_cfg80211_get_key(struct wiphy *wiphy,
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0))
-                                 struct wireless_dev *wdev,
-#else
-                                 struct net_device *netdev,
-#endif
-#if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
-                                 int link_id,
-#endif
-                                 u8 key_index, bool pairwise, const u8 *mac_addr,
-                                 void *cookie,
-                                 void (*callback)(void *cookie, struct key_params*))
-{
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0))
-    (void)wdev;
-#else
-    (void)netdev;
-#endif
-#if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
-    (void)link_id;
-#endif
-    (void)key_index;
-    (void)pairwise;
-    (void)mac_addr;
-    (void)cookie;
-    (void)callback;
-    RWNX_DBG(RWNX_FN_ENTRY_STR);
-
-    return -1;
-}
-
 
 /**
  * @del_key: remove a key given the @mac_addr (%NULL for a group key)
@@ -2794,7 +2768,11 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                  int link_id,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+                                 u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr)
+#else
                                  u8 key_index, bool pairwise, const u8 *mac_addr)
+#endif
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0))
@@ -2805,8 +2783,6 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy,
     int error;
     struct rwnx_sta *sta = NULL;
     struct rwnx_key *rwnx_key;
-	if (!key_flag && vif->wdev.iftype == NL80211_IFTYPE_STATION)
-		return 0;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
     if (mac_addr) {
@@ -2814,19 +2790,26 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy,
         if (!sta)
             return -EINVAL;
         rwnx_key = &sta->key;
-        if (vif->wdev.iftype == NL80211_IFTYPE_STATION || vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
-            vif->sta.paired_cipher_type = 0xff;
     }
-    else {
+    else
         rwnx_key = &vif->key[key_index];
+
+    /* never installed: hw_idx 0 may be another key's slot */
+    if (!rwnx_key->valid)
+        return -ENOENT;
+
+    if (!mac_addr)
         vif->key_has_add = 0;
-        if (vif->wdev.iftype == NL80211_IFTYPE_STATION || vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
+    if (vif->wdev.iftype == NL80211_IFTYPE_STATION || vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT) {
+        if (mac_addr)
+            vif->sta.paired_cipher_type = 0xff;
+        else
             vif->sta.group_cipher_type = 0xff;
     }
 
     error = rwnx_send_key_del(rwnx_hw, rwnx_key->hw_idx);
 
-    rwnx_key->hw_idx = 0;
+    rwnx_key->valid = false;
     return error;
 }
 
@@ -2968,7 +2951,11 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                 0,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+	sme->key_idx, NL80211_KEYTYPE_GROUP, NULL, &key_params);
+#else
 	sme->key_idx, false, NULL, &key_params);
+#endif
     }
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0) || defined(CONFIG_WPA3_FOR_OLD_KERNEL)
     else if ((sme->auth_type == NL80211_AUTHTYPE_SAE) &&
@@ -3048,7 +3035,6 @@ static int rwnx_cfg80211_disconnect(struct wiphy *wiphy, struct net_device *dev,
 		#ifdef CONFIG_USE_WIRELESS_EXT
 		memset(rwnx_hw->wext_essid, 0, 33);
 		#endif
-		key_flag = true;
 		return(rwnx_send_sm_disconnect_req(rwnx_hw, rwnx_vif, reason_code));
 	}
 #if 0
@@ -3253,7 +3239,7 @@ static int rwnx_cfg80211_add_station(struct wiphy *wiphy,
 #endif
 
             sta->acm = 0;
-            sta->key.hw_idx = 0;
+            sta->key.valid = false;
 
 #ifdef CONFIG_DYNAMIC_PERPWR
 			sta->rssi_save = 0;
@@ -3627,7 +3613,12 @@ static void apm_probe_sta_work_process(struct work_struct *work)
 	   spin_unlock_bh(&rwnx_vif->rwnx_hw->cb_lock);
 
        AICWFDBG(LOGINFO, "sta %pM found = %d\n", mac, found);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+	/* 7.3 added link_id to the signature: -1 for non-MLO. The cookie is
+	 * the one cfg80211 pre-assigned in rwnx_cfg80211_probe_peer. */
+       cfg80211_probe_status(rwnx_vif->ndev, mac, rwnx_vif->sta_probe.probe_id,
+                             -1, found, 0, false, GFP_ATOMIC);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0)
        if(found)
                cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 1, 0, false, GFP_ATOMIC);
        else
@@ -3734,6 +3725,7 @@ static int rwnx_cfg80211_change_station(struct wiphy *wiphy,
                         !rwnx_vif->tdls_chsw_prohibited)
                         sta->tdls.chsw_allowed = true;
                     rwnx_vif->sta.tdls_sta = sta;
+                    sta->key.valid = false;
                     sta->valid = true;
                     spin_unlock_bh(&rwnx_hw->cb_lock);
 #ifdef CONFIG_RWNX_BFMER
@@ -4087,7 +4079,7 @@ cfg80211_chandef_identical(const struct cfg80211_chan_def *chandef1,
 }
 #endif
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
+#if defined(RWNX_MON_CHAN_HAS_DEV) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
 static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy, struct net_device *dev,
                                              struct cfg80211_chan_def *chandef)
 #else
@@ -4147,7 +4139,7 @@ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
 }
 
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
+#if defined(RWNX_MON_CHAN_HAS_DEV) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
 int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
                                              struct net_device *dev,
                                              struct cfg80211_chan_def *chandef)
@@ -4166,9 +4158,19 @@ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
 /**
  * @probe_client: probe an associated client, must return a cookie that it
  *	later passes to cfg80211_probe_status().
+ *
+ * Renamed to @probe_peer in kernel 7.3, which also turns @cookie into an
+ * input pre-assigned by cfg80211. It is stored in sta_probe.probe_id and
+ * reported back with cfg80211_probe_status(); on older kernels the driver
+ * allocates the cookie itself and writes it through *cookie.
  */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+static int rwnx_cfg80211_probe_peer(struct wiphy *wiphy, struct net_device *dev,
+            const u8 *peer, u64 cookie)
+#else
 static int rwnx_cfg80211_probe_client(struct wiphy *wiphy, struct net_device *dev,
             const u8 *peer, u64 *cookie)
+#endif
 {
     //struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *vif = netdev_priv(dev);
@@ -4192,10 +4194,13 @@ static int rwnx_cfg80211_probe_client(struct wiphy *wiphy, struct net_device *de
 
 
     memcpy(vif->sta_probe.sta_mac_addr, peer, 6);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+    vif->sta_probe.probe_id = cookie;
+#endif
     queue_work(vif->sta_probe.apmprobesta_wq, &vif->sta_probe.apmprobestaWork);
-
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
     *cookie = vif->sta_probe.probe_id;
-
+#endif
     return 0;
 }
 
@@ -4233,7 +4238,7 @@ static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy,
 #else
                                        struct wireless_dev *wdev/*unused*/,
 #endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
                                        int parent,
 #endif
                                        enum nl80211_tx_power_setting type, int mbm)
@@ -4345,7 +4350,8 @@ static int rwnx_cfg80211_set_txq_params(struct wiphy *wiphy, struct net_device *
 static int
 rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
                                 struct ieee80211_channel *chan,
-                                unsigned int duration, u64 *cookie, bool mgmt_roc_flag)
+                                unsigned int duration, u64 *cookie, bool mgmt_roc_flag,
+                                u64 kcookie)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
@@ -4441,6 +4447,9 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
     roc_elem->duration = duration;
     roc_elem->mgmt_roc = mgmt_roc_flag;
     roc_elem->on_chan = false;
+    /* Cookie to report to cfg80211 on ready/expiry: the pre-assigned value
+     * on 7.3+, 0 otherwise (see the note above the wrappers). */
+    roc_elem->cookie = kcookie;
 
     /* Initialize the OFFCHAN TX queue to allow off-channel transmissions */
     rwnx_txq_offchan_init(rwnx_vif);
@@ -4480,8 +4489,26 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
  * ever changes, RoC address filtering must be implemented here or it becomes a
  * silent no-op.
  *
- * 7.3 needs more than another parameter here - see README.
+ * Kernel 7.3 went further: @cookie is no longer an output the driver fills in,
+ * it is a pre-assigned input. cfg80211 matches the later
+ * cfg80211_ready_on_channel()/cfg80211_remain_on_channel_expired() calls against
+ * that pre-assigned value, so the 7.3 branch hands it to the _() helper as
+ * kcookie, which stores it in roc_elem->cookie; RWNX_ROC_COOKIE() in
+ * rwnx_msg_rx.c is what gets reported. On older kernels kcookie stays 0 and
+ * the reported cookie remains the driver's own roc_cookie_cnt, as before.
  */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+static int
+rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy, struct wireless_dev *wdev,
+                                struct ieee80211_channel *chan,
+                                unsigned int duration, u64 cookie,
+                                const u8 *rx_addr __always_unused)
+{
+        u64 unused;
+        return rwnx_cfg80211_remain_on_channel_(wiphy, wdev, chan, duration,
+                                                &unused, false, cookie);
+}
+#else
 static int
 rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy, struct wireless_dev *wdev,
                                 struct ieee80211_channel *chan,
@@ -4491,9 +4518,10 @@ rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy, struct wireless_dev *wdev,
                             #endif
                                 )
 {
-	return rwnx_cfg80211_remain_on_channel_(wiphy, wdev, chan, duration, cookie, false);
+        return rwnx_cfg80211_remain_on_channel_(wiphy, wdev, chan, duration,
+                                                cookie, false, 0);
 }
-
+#endif
 /**
  * @cancel_remain_on_channel: Cancel an on-going remain-on-channel operation.
  *	This allows the operation to be terminated prior to timeout based on
@@ -4621,7 +4649,7 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
     if (rwnx_vif->vif_index == rwnx_hw->monitor_vif)
     {
         //retrieve channel from firmware
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
+#if defined(RWNX_MON_CHAN_HAS_DEV) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
         rwnx_cfg80211_set_monitor_channel(wiphy, wdev->netdev, NULL);
 #else
         rwnx_cfg80211_set_monitor_channel(wiphy, NULL);
@@ -4672,7 +4700,11 @@ struct ieee80211_channel *rwnx_cfg80211_get_channel(struct wiphy *wiphy)
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
 static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
                                  struct cfg80211_mgmt_tx_params *params,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+                                 u64 cookie)
+#else
                                  u64 *cookie)
+#endif
 #else
 static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
                                  struct ieee80211_channel *channel, bool offchan,
@@ -4779,7 +4811,7 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
 
         /* Start a ROC procedure for 30ms */
         error = rwnx_cfg80211_remain_on_channel_(wiphy, wdev, channel,
-                                                30, &cookie, true);
+                                                30, &cookie, true, 0);
 
         if (error) {
 			AICWFDBG(LOGERROR, "mgmt rx chan err\n");
@@ -4796,7 +4828,14 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
 
 send_frame:
     #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+    {
+        u64 xmit_cookie = cookie;
+        return rwnx_start_mgmt_xmit(rwnx_vif, rwnx_sta, params, offchan, &xmit_cookie);
+    }
+#else
     return rwnx_start_mgmt_xmit(rwnx_vif, rwnx_sta, params, offchan, cookie);
+#endif
     #else
     return rwnx_start_mgmt_xmit(rwnx_vif, rwnx_sta, channel, offchan, wait, buf, len, no_cck, dont_wait_for_ack, cookie);
     #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
@@ -6145,7 +6184,6 @@ static struct cfg80211_ops rwnx_cfg80211_ops = {
     .connect = rwnx_cfg80211_connect,
     .disconnect = rwnx_cfg80211_disconnect,
     .add_key = rwnx_cfg80211_add_key,
-    .get_key = rwnx_cfg80211_get_key,
     .del_key = rwnx_cfg80211_del_key,
     .set_default_key = rwnx_cfg80211_set_default_key,
     .set_default_mgmt_key = rwnx_cfg80211_set_default_mgmt_key,
@@ -6157,7 +6195,11 @@ static struct cfg80211_ops rwnx_cfg80211_ops = {
     .change_beacon = rwnx_cfg80211_change_beacon,
     .stop_ap = rwnx_cfg80211_stop_ap,
     .set_monitor_channel = rwnx_cfg80211_set_monitor_channel,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+    .probe_peer = rwnx_cfg80211_probe_peer,
+#else
     .probe_client = rwnx_cfg80211_probe_client,
+#endif
 //    .mgmt_frame_register = rwnx_cfg80211_mgmt_frame_register,
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0)
     .set_wiphy_params = rwnx_cfg80211_set_wiphy_params,
