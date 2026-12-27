@@ -82,6 +82,13 @@ sudo pacman -S linux-headers          # or linux-cachyos-headers, linux-lts-head
 
 DKMS rebuilds the modules automatically on each kernel update.
 
+> **Build chroots:** building the package inside an `archbuild` chroot works,
+> but installing it there does not — DKMS looks for the headers of the
+> *host's* running kernel (`uname -r` still reports the host kernel inside
+> the chroot), which the chroot does not contain. Copy the built
+> `.pkg.tar.zst` to the target host and install it there, with the matching
+> headers installed first.
+
 ### Upgrading from the unsigned repository
 
 Added the repository before it was signed? `pacman -Syu` fails until you run the
@@ -115,6 +122,19 @@ are installed after the package, run `sudo dkms autoinstall`.
 > There is no apt repository — the `.deb` is a release asset, so updates are
 > manual. `eject` is recommended; the udev rule uses it to switch the dongle out
 > of its USB storage mode.
+
+## Firmware for other chips
+
+The packages ship only `fw/aic8800D80` (AIC8800D80). Adapters on the base
+AIC8800, AIC8800DC/DW and AIC8800D80X2 chips need their firmware under
+`/lib/firmware/aic8800/`, `/lib/firmware/aic8800DC/` or
+`/lib/firmware/aic8800D80X2/` respectively, which is not included here
+(redistribution terms for those blobs are unclear). Fetch them from a
+source that carries them, e.g. the
+[armbian/firmware](https://github.com/armbian/firmware/tree/master/aic8800/USB/aic8800)
+tree for the base chip, then reload the modules. Without the files the
+load fails with `fmacfw.bin file failed to open` / `wrong size of
+firmware file` in `dmesg`.
 
 ## Compilation and Installation
 

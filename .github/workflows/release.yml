@@ -138,7 +138,6 @@ jobs:
             **Option 2 — build from PKGBUILD with `makepkg`:**
             ```bash
             curl -LO https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/PKGBUILD
-            curl -LO https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/aic8800-fdrv-dkms.install
             makepkg -si
             ```
 
@@ -153,7 +152,6 @@ jobs:
             ${{ steps.pacman.outputs.pkg }}
             PKGBUILD
             .SRCINFO
-            aic8800-fdrv-dkms.install
 
   # Builds the .deb from the release tarball the Arch job already published, so
   # both packages ship byte-identical source. needs: release is a real data
@@ -216,7 +214,14 @@ jobs:
             'case "$1" in' \
             '  configure)' \
             '    dkms add -m "$N" -v "$V" 2>/dev/null || true' \
-            '    dkms install -m "$N" -v "$V" --force' \
+            '    # Build for every kernel that has headers, not just the running' \
+            '    # one, so a kernel installed but not yet booted gets its module.' \
+            '    # No headers yet is not an error: the package stays configured and' \
+            '    # `dkms autoinstall` builds the module once headers arrive.' \
+            '    for kdir in /lib/modules/*/build; do' \
+            '        [ -e "$kdir" ] || continue' \
+            '        dkms install -m "$N" -v "$V" -k "$(basename "$(dirname "$kdir")")" --force || true' \
+            '    done' \
             '    ;;' \
             'esac' \
             > "$R/DEBIAN/postinst"
