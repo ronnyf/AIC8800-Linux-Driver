@@ -788,6 +788,7 @@ struct rwnx_hw {
     /* RoC Management */
     struct rwnx_roc_elem *roc_elem;             /* Information provided by cfg80211 in its remain on channel request */
     bool roc_reserved;                          /* send_roc in flight */
+    bool roc_ending;                            /* detached, rwnx_roc_end() not done */
     u32 roc_cookie_cnt;                         /* Counter used to identify RoC request sent by cfg80211 */
 
     struct rwnx_cmd_mgr *cmd_mgr;

@@ -1469,9 +1469,10 @@ static int rwnx_close(struct net_device *dev)
 
         spin_lock_bh(&rwnx_hw->cb_lock);
         roc_elem = rwnx_hw->roc_elem;
-        if (roc_elem && roc_elem->wdev == &rwnx_vif->wdev)
+        if (roc_elem && roc_elem->wdev == &rwnx_vif->wdev) {
             rwnx_hw->roc_elem = NULL;
-        else
+            rwnx_hw->roc_ending = true;
+        } else
             roc_elem = NULL;
         spin_unlock_bh(&rwnx_hw->cb_lock);
 
@@ -4343,6 +4344,8 @@ struct rwnx_roc_elem *rwnx_roc_detach(struct rwnx_hw *rwnx_hw)
     spin_lock_bh(&rwnx_hw->cb_lock);
     roc_elem = rwnx_hw->roc_elem;
     rwnx_hw->roc_elem = NULL;
+    if (roc_elem)
+        rwnx_hw->roc_ending = true;
     spin_unlock_bh(&rwnx_hw->cb_lock);
     return roc_elem;
 }
@@ -4361,6 +4364,11 @@ void rwnx_roc_end(struct rwnx_hw *rwnx_hw, struct rwnx_roc_elem *roc_elem)
         rwnx_hw->roc_cookie_cnt = 1;
 
     kfree(roc_elem);
+
+    /* slot stays busy until txq deinit and cookie bump are done */
+    spin_lock_bh(&rwnx_hw->cb_lock);
+    rwnx_hw->roc_ending = false;
+    spin_unlock_bh(&rwnx_hw->cb_lock);
 }
 
 /**
@@ -4399,7 +4407,7 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
     /* Single RoC slot. roc_reserved holds it across the blocking send, even
      * if expiry or vif-down detach roc_elem meanwhile */
     spin_lock_bh(&rwnx_hw->cb_lock);
-    if (rwnx_hw->roc_elem || rwnx_hw->roc_reserved) {
+    if (rwnx_hw->roc_elem || rwnx_hw->roc_reserved || rwnx_hw->roc_ending) {
         spin_unlock_bh(&rwnx_hw->cb_lock);
         AICWFDBG(LOGERROR, "remain_on_channel fail\n");
         return -EBUSY;
@@ -4475,11 +4483,10 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
         *cookie = roc_cookie;
     } else {
         /* NULL if expiry or vif-down already took it */
+        /* rwnx_roc_end: ready_on_channel may already have been sent */
         roc_elem = rwnx_roc_detach(rwnx_hw);
-        if (roc_elem) {
-            rwnx_txq_offchan_deinit(rwnx_vif);
-            kfree(roc_elem);
-        }
+        if (roc_elem)
+            rwnx_roc_end(rwnx_hw, roc_elem);
     }
 
 out:
