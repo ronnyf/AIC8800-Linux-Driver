@@ -209,6 +209,8 @@ Renew (same fingerprint):
 Rotate (new key): steps 2-4, plus passphrase secret and fingerprint in
 `README.md`. Users must re-import either way; announce in release notes.
 
+Test publish workflow locally (Docker, gpg): `scripts/test-pacman-repo.sh`.
+
 ## Warning-Free Build
 
 The codebase builds with **0 warnings** under clang `-Wmissing-prototypes`. Rules:
