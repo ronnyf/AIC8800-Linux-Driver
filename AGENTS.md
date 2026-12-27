@@ -198,7 +198,8 @@ deployment branches and tags needs `branch: main` **and** `tag: v*`.
 ## Repo Signing Key
 
 `aic8800-key.asc` (public) + `github-pages` env secrets `REPO_SIGNING_KEY`,
-`REPO_SIGNING_PASSPHRASE`. **Expires 2028-12-26**; publish fails after that.
+`REPO_SIGNING_PASSPHRASE`. **Expires 2028-12-26**. Renew months ahead: after expiry publish
+fails, and every user's `pacman -Syu` fails until they re-import.
 
 Renew (same fingerprint):
 1. `gpg --quick-set-expire <fpr> 2y && gpg --quick-set-expire <fpr> 2y '*'`

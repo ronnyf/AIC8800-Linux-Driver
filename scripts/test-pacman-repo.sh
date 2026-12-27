@@ -157,6 +157,9 @@ refuse 'stale deployment rejected' 'Repo stale' bash -e wait.sh
 "${G[@]}" --quick-set-expire "$FPR" seconds=120 2>/dev/null
 gpg --armor --export "$FPR" > expiring.asc
 EXP=$(gpg --with-colons --list-keys "$FPR" | awk -F: '/^pub:/{print $7; exit}')
+sleep 1
+"${G[@]}" --quick-set-expire "$FPR" 1y 2>/dev/null
+gpg --armor --export "$FPR" > renewed.asc
 cat > expiry.sh <<EOF
 $NOSB
 pacman-key --init
@@ -166,12 +169,15 @@ printf '[aic8800]\nSigLevel = Required DatabaseRequired\nServer = file:///repo\n
 pacman -Sy --noconfirm && echo SYNCED-WHILE-VALID
 while [ \$(date +%s) -le $EXP ]; do sleep 5; done
 pacman -Syy --noconfirm && echo SYNCED-AFTER-EXPIRY
+pacman-key --add - < /renewed.asc
+pacman -Syy --noconfirm && echo SYNCED-AFTER-RENEWAL
 EOF
 docker run --rm -v "$D/repo/x86_64:/repo:ro" -v "$D/expiring.asc:/key.asc:ro" \
-  -v "$D/expiry.sh:/e.sh:ro" archlinux:base bash /e.sh >log 2>&1
+  -v "$D/renewed.asc:/renewed.asc:ro" -v "$D/expiry.sh:/e.sh:ro" archlinux:base bash /e.sh >log 2>&1
 if ! grep -q SYNCED-WHILE-VALID log; then bad 'expiry: no sync while key valid'
 elif grep -q SYNCED-AFTER-EXPIRY log; then bad 'expiry: sync still works after expiry'
-else ok "expired key breaks sync: $(grep -m2 '^error' log | tr '\n' ' ')"; fi
+else ok 'expired key breaks sync'; fi
+grep -q SYNCED-AFTER-RENEWAL log && ok 're-import of renewed key fixes sync' || bad 'renewed key re-import'
 
 note notice "$RESULTS"
 echo "FAIL=$FAIL"

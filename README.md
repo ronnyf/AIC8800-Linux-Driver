@@ -88,8 +88,8 @@ Added the repository before it was signed? `pacman -Syu` fails until you run the
 two key commands above. Also replace `SigLevel = Optional TrustAll` with
 `SigLevel = Required DatabaseRequired`.
 
-The key expires 2028-12-26. After a renewal or rotation, run the key commands
-again.
+The key expires 2028-12-26. Run the key commands again after a renewal or
+rotation, else `pacman -Syu` fails once the old key expires or is replaced.
 
 > Packages and the repository database are PGP signed with the key above. Note
 > that a signature does not prove who runs the pipeline: it only means the
