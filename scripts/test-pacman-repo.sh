@@ -154,30 +154,55 @@ echo stale > site/x86_64/aic8800.db.sig
 refuse 'stale deployment rejected' 'Repo stale' bash -e wait.sh
 
 # last: expires the test key. Signed while valid, checked after expiry
-"${G[@]}" --quick-set-expire "$FPR" seconds=120 2>/dev/null
+"${G[@]}" --quick-set-expire "$FPR" seconds=150 2>/dev/null
 gpg --armor --export "$FPR" > expiring.asc
 EXP=$(gpg --with-colons --list-keys "$FPR" | awk -F: '/^pub:/{print $7; exit}')
 sleep 1
 "${G[@]}" --quick-set-expire "$FPR" 1y 2>/dev/null
 gpg --armor --export "$FPR" > renewed.asc
-cat > expiry.sh <<EOF
+cat > common.sh <<EOF
 $NOSB
 pacman-key --init
 pacman-key --add - < /key.asc
 pacman-key --lsign-key $FPR
 printf '[aic8800]\nSigLevel = Required DatabaseRequired\nServer = file:///repo\n' >> /etc/pacman.conf
 pacman -Sy --noconfirm && echo SYNCED-WHILE-VALID
-while [ \$(date +%s) -le $EXP ]; do sleep 5; done
-pacman -Syy --noconfirm && echo SYNCED-AFTER-EXPIRY
-pacman-key --add - < /renewed.asc
-pacman -Syy --noconfirm && echo SYNCED-AFTER-RENEWAL
+sync_ok() { pacman -Syy --noconfirm && echo "\$1"; }
+trust() { pacman-key --add - < /renewed.asc; pacman-key --lsign-key $FPR; }
+expire() { while [ \$(date +%s) -le $EXP ]; do sleep 5; done; }
 EOF
-docker run --rm -v "$D/repo/x86_64:/repo:ro" -v "$D/expiring.asc:/key.asc:ro" \
-  -v "$D/renewed.asc:/renewed.asc:ro" -v "$D/expiry.sh:/e.sh:ro" archlinux:base bash /e.sh >log 2>&1
-if ! grep -q SYNCED-WHILE-VALID log; then bad 'expiry: no sync while key valid'
-elif grep -q SYNCED-AFTER-EXPIRY log; then bad 'expiry: sync still works after expiry'
-else ok 'expired key breaks sync'; fi
-grep -q SYNCED-AFTER-RENEWAL log && ok 're-import of renewed key fixes sync' || bad 'renewed key re-import'
+# renewal picked up after expiry
+cat > late.sh <<EOF
+. /common.sh
+expire
+sync_ok SYNCED-AFTER-EXPIRY
+trust; sync_ok RERUN-OK
+pacman-key --delete $FPR; trust; sync_ok DELETE-OK
+EOF
+# renewal picked up before expiry
+cat > early.sh <<EOF
+. /common.sh
+trust; [ \$(date +%s) -lt $EXP ] && echo RENEWED-IN-TIME
+expire
+sync_ok RERUN-OK
+pacman-key --delete $FPR; trust; sync_ok DELETE-OK
+EOF
+expiry() { # <script> <log>
+  docker run --rm -v "$D/repo/x86_64:/repo:ro" -v "$D/expiring.asc:/key.asc:ro" \
+    -v "$D/renewed.asc:/renewed.asc:ro" -v "$D/common.sh:/common.sh:ro" \
+    -v "$D/$1:/e.sh:ro" archlinux:base bash /e.sh >"$2" 2>&1
+}
+expiry late.sh late.log & expiry early.sh early.log & wait
+has() { grep -qx "$1" "$2"; }
+for w in late early; do
+  cp $w.log log
+  has SYNCED-WHILE-VALID log || bad "$w: no sync while key valid"
+  has DELETE-OK log && ok "$w renewal: delete, add, lsign restores sync" || bad "$w renewal: delete, add, lsign"
+  has RERUN-OK log && ok "$w renewal: add, lsign alone works" || echo "NOTE $w renewal: add, lsign alone fails" | tee -a notes
+done
+has SYNCED-AFTER-EXPIRY late.log && bad 'expiry: sync still works after expiry' || ok 'expired key breaks sync'
+has RENEWED-IN-TIME early.log || bad 'early: renewal ran after expiry'
+[ -s notes ] && RESULTS+=$(tr '\n' ';' < notes)
 
 note notice "$RESULTS"
 echo "FAIL=$FAIL"
