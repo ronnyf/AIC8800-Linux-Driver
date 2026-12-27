@@ -10,9 +10,7 @@
 
 struct aicwf_rx_buff_list aic_rx_buff_list;
 
-/* The pool itself is global, so it needs one lock that is global too.
- * Callers used to pass their per-device rxbuff_lock, which serialised
- * nothing between two dongles. The passed-in lock is ignored. */
+/* pool is shared by all devices; callers' per-device lock is ignored */
 static DEFINE_SPINLOCK(aic_rx_buff_lock);
 
 int aic_rxbuff_num_max = 1000;

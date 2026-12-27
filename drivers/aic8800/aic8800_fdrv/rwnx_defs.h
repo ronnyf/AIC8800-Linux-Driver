@@ -713,7 +713,6 @@ struct defrag_ctrl_info {
     struct sk_buff *skb;
     struct timer_list defrag_timer;
     struct rwnx_hw *rwnx_hw;
-    bool detached;    /* Teardown took it off the list; callback must not free it */
 };
 
 struct amsdu_subframe_hdr {
@@ -817,11 +816,7 @@ struct rwnx_hw {
     struct rwnx_debugfs     debugfs;
     struct rwnx_stats       stats;
 
-#ifdef CONFIG_PREALLOC_TXQ
-    struct rwnx_txq *txq;
-#else
     struct rwnx_txq txq[NX_NB_TXQ];
-#endif
     struct rwnx_hwq hwq[NX_TXQ_CNT];
 
     u64 avail_idx_map;

@@ -215,8 +215,7 @@ void aicwf_bus_deinit(struct device *dev)
 #ifdef AICWF_USB_SUPPORT
     usb = bus_if->bus_priv.usb;
 	aicwf_usb_cancel_all_urbs(usb);//AIDEN
-    /* Stop the RX kthreads before platform deinit frees rwnx_hw;
-     * their completion paths dereference usbdev->rwnx_hw unchecked. */
+    /* RX kthreads use rwnx_hw: stop before platform deinit frees it */
     if (usb->rx_priv)
         aicwf_rx_stop_threads(usb->rx_priv);
 
@@ -1062,13 +1061,8 @@ static void aicwf_recvframe_queue_deinit(struct list_head *q)
     }
 }
 #endif
-/* Stop only the RX kthreads (busrx / msg busrx). Split out of
- * aicwf_rx_deinit() so aicwf_bus_deinit() can stop them before
- * rwnx_platform_deinit() frees rwnx_hw: the RX completion paths
- * dereference usbdev->rwnx_hw with no state check. The rest of
- * aicwf_rx_deinit() (reorder lists, queue flushes) still runs
- * afterwards, since platform deinit uses rx_priv. Idempotent:
- * stopped threads are NULLed, so a second call is a no-op. */
+/* Separate from aicwf_rx_deinit(): platform deinit still needs rx_priv.
+ * Safe to call twice */
 void aicwf_rx_stop_threads(struct aicwf_rx_priv* rx_priv)
 {
 #ifdef AICWF_SDIO_SUPPORT

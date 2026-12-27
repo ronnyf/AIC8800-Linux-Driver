@@ -8506,7 +8506,6 @@ static void aic_ipc_setting(struct rwnx_vif *rwnx_vif){
 #endif
 extern int get_adap_test(void);
 
-extern void *aicwf_prealloc_txq_alloc(size_t size);
 extern int aicwf_vendor_init(struct wiphy *wiphy);
 extern char default_ccode[];
 int rwnx_cfg80211_init(struct rwnx_plat *rwnx_plat, void **platform_data)
@@ -8625,10 +8624,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
     }
 
     rwnx_hwq_init(rwnx_hw);
-
-#ifdef CONFIG_PREALLOC_TXQ
-    rwnx_hw->txq = (struct rwnx_txq*)aicwf_prealloc_txq_alloc(sizeof(struct rwnx_txq)*NX_NB_TXQ);
-#endif
 
     for (i = 0; i < NX_NB_TXQ; i++) {
         rwnx_hw->txq[i].idx = TXQ_INACTIVE;
@@ -9013,25 +9008,19 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 	cancel_work_sync(&rwnx_hw->pwrloss_work);
 #endif
 
-    /* Detach one entry at a time and free it after dropping the lock:
-     * the plain iterator reads ->next after kfree() (UAF), and
-     * del_timer_sync() under defrag_lock deadlocks against
-     * defrag_timeout_cb(), which takes the same lock. Once detached
-     * and the timer is stopped, the callback cannot run again. */
+    /* unlink under lock, sync outside it: defrag_timeout_cb() takes
+     * defrag_lock and skips unlinked entries */
     for (;;) {
         spin_lock_bh(&rwnx_hw->defrag_lock);
-        if (list_empty(&rwnx_hw->defrag_list)) {
-            spin_unlock_bh(&rwnx_hw->defrag_lock);
-            break;
-        }
-        defrag_ctrl = list_first_entry(&rwnx_hw->defrag_list,
-                                       struct defrag_ctrl_info, list);
-        list_del_init(&defrag_ctrl->list);
-        defrag_ctrl->detached = true;
+        defrag_ctrl = list_first_entry_or_null(&rwnx_hw->defrag_list,
+                                               struct defrag_ctrl_info, list);
+        if (defrag_ctrl)
+            list_del_init(&defrag_ctrl->list);
         spin_unlock_bh(&rwnx_hw->defrag_lock);
+        if (!defrag_ctrl)
+            break;
 
-        if (timer_pending(&defrag_ctrl->defrag_timer))
-            del_timer_sync(&defrag_ctrl->defrag_timer);
+        del_timer_sync(&defrag_ctrl->defrag_timer);
         dev_kfree_skb(defrag_ctrl->skb);
         kfree(defrag_ctrl);
     }
