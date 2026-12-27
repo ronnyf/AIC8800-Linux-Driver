@@ -13,7 +13,6 @@ endif
 endif
 #EXTRA_CFLAGS += -Wno-unused-variable
 
-
 CONFIG_AIC8800_WLAN_SUPPORT = m
 MODULE_NAME = aic8800_fdrv
 CONFIG_COUNTRY_CODE = "00"
