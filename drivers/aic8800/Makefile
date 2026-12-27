@@ -7,7 +7,6 @@ obj-$(CONFIG_AIC8800_WLAN_SUPPORT) += aic8800_fdrv/
 ########## config option ##########
 export CONFIG_USE_FW_REQUEST = n
 export CONFIG_PREALLOC_RX_SKB = y
-export CONFIG_PREALLOC_TXQ = y
 ###################################
 
 # DKMS passes KERNELRELEASE for the target kernel; prefer it over the running
