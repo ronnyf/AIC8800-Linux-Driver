@@ -8,7 +8,7 @@ AIC8800 WiFi driver for AIC8800D80/AIC8800DC/AIC8800DW chips, tested on CachyOS 
 
 ## Overview
 
-This driver provides fullmac WiFi support for AIC8800 series chips on Linux kernels 6.0 through 7.3.
+This driver provides fullmac WiFi support for AIC8800 series chips on Linux kernels 6.0 through 7.4.
 Tested and verified on kernel 6.19.10 with LLVM/Clang compilation.
 
 Kernel 7.3 turned the cfg80211 `cookie` from an output parameter into a
@@ -19,6 +19,9 @@ The driver stores the pre-assigned cookie and reports it back on RoC
 ready/expiry and on management-frame confirmation, so cfg80211's
 pending-request matching works on 7.3 as well.
 
+Kernel 7.4: cfg80211 key ops take `enum nl80211_key_type` instead of
+`bool pairwise`; driver maps it to firmware pairwise/group.
+
 ## Test Environment
 
 - **Platform**: CachyOS Linux (Arch-based)
@@ -26,12 +29,13 @@ pending-request matching works on 7.3 as well.
 - **Compiler**: LLVM/Clang 22.1.2
 - **Architecture**: x86_64
 - **USB Interface**: AIC8800D80 USB WiFi adapter
+- **Kernel 7.4 build-verified**: CachyOS 7.4.0-6-cachyos, LLVM/Clang 23.1.7 (also regression-built against 7.3.11-arch1-2 and 6.18.68-1-cachyos-lts with gcc 16)
 
 Every pull request is additionally compiled in CI against the current Arch
 `linux-headers` and `linux-lts-headers`, the Arch testing headers, and
-upstream v7.2 and v7.3 trees built twice — once with gcc, once with clang.
+upstream v7.2, v7.3 and v7.4 trees built twice — once with gcc, once with clang.
 The upstream jobs are the ones that actually exercise the newest
-version-guarded code paths (>= 7.2 and >= 7.3), since the packaged kernels in
+version-guarded code paths (>= 7.2, >= 7.3 and >= 7.4), since the packaged kernels in
 the other jobs lag upstream, and they are also the only ones that compile the
 wireless-extensions path against those kernels.
 
@@ -41,9 +45,11 @@ This project references the following resources:
 
 - [Official Ugreen AX300 Driver](https://www.ugreen.com/)
 - Code modifications assisted by OpenCode AI assistant with mlx-community/Qwen3-Coder-Next-8bit and Qwen3.8 27B Splash (via LM Studio)
+- Kernel 7.4 support (key ops, v7.4 CI jobs, 6.4.3.2 roll): Muse-Glimmer-1.5-30B-Q8_0, local LLM (oMLX, pi coding agent), at maintainer's request
 
 ## Recent Updates
 
+- **2026.12.26**: Kernel 7.4 build support, v7.4 CI jobs, key removal fixes (AP-initiated disconnect, never-installed keys), `get_key` stub dropped; version rolled to 6.4.3.2
 - **2026.11.07**: Kernel 7.3 build support (pre-assigned cfg80211 cookies for `.remain_on_channel`/`.mgmt_tx`, `.probe_peer`, `cfg80211_probe_status` `link_id`), CI now compiles upstream v7.3 as well; version rolled to 6.4.3.1
 - **2026.08.26**: Kernel 7.2 build support (`strncpy` removal, `.remain_on_channel` gained `rx_addr`), CI now compiles every PR
 - **2026.04.03**: Updated for kernel 6.19.10, verified LLVM compilation, added production configuration
