@@ -62,8 +62,15 @@ The recommended route. Add the repository once and updates arrive with a normal
 
 ```ini
 [aic8800]
-SigLevel = Optional TrustAll
+SigLevel = Required DatabaseRequired
 Server = https://ronnyf.github.io/AIC8800-Linux-Driver/x86_64
+```
+
+Trust the repository signing key once:
+
+```bash
+curl -fsSL https://ronnyf.github.io/AIC8800-Linux-Driver/x86_64/aic8800-key.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key 959B98E20B0CDAC58A2148E300D629B5FB194F39
 ```
 
 Then install, along with the headers matching your kernel:
@@ -75,9 +82,20 @@ sudo pacman -S linux-headers          # or linux-cachyos-headers, linux-lts-head
 
 DKMS rebuilds the modules automatically on each kernel update.
 
-> The packages are **not** PGP signed, which is why `SigLevel = Optional TrustAll`
-> is required — you are trusting GitHub Pages and this repository's release
-> pipeline. If that is not acceptable, build from the `PKGBUILD` attached to a
+### Upgrading from the unsigned repository
+
+Added the repository before it was signed? `pacman -Syu` fails until you run the
+two key commands above. Also replace `SigLevel = Optional TrustAll` with
+`SigLevel = Required DatabaseRequired`.
+
+The key expires 2028-12-26. Run the key commands again after a renewal or
+rotation, else `pacman -Syu` fails. If the old key already expired, first run
+`sudo pacman-key --delete 959B98E20B0CDAC58A2148E300D629B5FB194F39`.
+
+> Packages and the repository database are PGP signed with the key above. Note
+> that a signature does not prove who runs the pipeline: it only means the
+> contents match the private key held by this repository's CI. If that is not
+> acceptable, build from the `PKGBUILD` attached to a
 > [release](https://github.com/ronnyf/AIC8800-Linux-Driver/releases) instead.
 
 ## Installation on Debian / Ubuntu

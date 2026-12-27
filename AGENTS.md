@@ -195,6 +195,25 @@ due to environment protection rules") while `release`/`deb` still succeed —
 release published, pacman repo stale. Settings → Environments → github-pages →
 deployment branches and tags needs `branch: main` **and** `tag: v*`.
 
+## Repo Signing Key
+
+`aic8800-key.asc` (public) + `github-pages` env secrets `REPO_SIGNING_KEY`,
+`REPO_SIGNING_PASSPHRASE`. **Expires 2028-12-26**. Renew months ahead: after expiry publish and
+every user's `pacman -Syu` fail, and users need `pacman-key --delete` before
+re-importing.
+
+Renew (same fingerprint):
+1. `gpg --quick-set-expire <fpr> 2y && gpg --quick-set-expire <fpr> 2y '*'`
+2. `gpg --armor --export <fpr> > aic8800-key.asc`
+3. `gpg --armor --export-secret-keys <fpr> | gh secret set REPO_SIGNING_KEY --env github-pages`
+4. Update expiry date here and in `README.md`; merge, run `pacman-repo.yml`.
+
+Rotate (new key): steps 2-4, plus passphrase secret and fingerprint in
+`README.md`. Users must re-import either way; announce in release notes.
+
+Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
+PRs touching the publish files.
+
 ## Warning-Free Build
 
 The codebase builds with **0 warnings** under clang `-Wmissing-prototypes`. Rules:
