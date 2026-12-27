@@ -2655,7 +2655,11 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                  int link_id,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+                                 u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr,
+#else
                                  u8 key_index, bool pairwise, const u8 *mac_addr,
+#endif
                                  struct key_params *params)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -2671,6 +2675,13 @@ static int rwnx_cfg80211_add_key(struct wiphy *wiphy,
     struct rwnx_key *rwnx_key;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+    /* The firmware only distinguishes pairwise from group keys. Peer keys
+       are per-station like pairwise keys; CIGTK is a group key. */
+    bool pairwise = (key_type == NL80211_KEYTYPE_PAIRWISE ||
+                     key_type == NL80211_KEYTYPE_PEERKEY);
+#endif
 
     if (mac_addr) {
         sta = rwnx_get_sta(rwnx_hw, mac_addr);
@@ -2760,7 +2771,11 @@ static int rwnx_cfg80211_get_key(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                  int link_id,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+                                 u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr,
+#else
                                  u8 key_index, bool pairwise, const u8 *mac_addr,
+#endif
                                  void *cookie,
                                  void (*callback)(void *cookie, struct key_params*))
 {
@@ -2773,7 +2788,11 @@ static int rwnx_cfg80211_get_key(struct wiphy *wiphy,
     (void)link_id;
 #endif
     (void)key_index;
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+    (void)key_type;
+#else
     (void)pairwise;
+#endif
     (void)mac_addr;
     (void)cookie;
     (void)callback;
@@ -2796,7 +2815,11 @@ static int rwnx_cfg80211_del_key(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                  int link_id,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+                                 u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr)
+#else
                                  u8 key_index, bool pairwise, const u8 *mac_addr)
+#endif
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0))
@@ -2970,7 +2993,11 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION2)
                                 0,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0))
+	sme->key_idx, NL80211_KEYTYPE_GROUP, NULL, &key_params);
+#else
 	sme->key_idx, false, NULL, &key_params);
+#endif
     }
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0) || defined(CONFIG_WPA3_FOR_OLD_KERNEL)
     else if ((sme->auth_type == NL80211_AUTHTYPE_SAE) &&
