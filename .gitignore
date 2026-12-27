@@ -23,3 +23,6 @@ worktrees/
 
 # Local signing key handover only — NEVER commit
 REPO_SIGNING_KEY.asc
+
+# Kbuild dependency check, machine-specific paths
+.depcheck.mk

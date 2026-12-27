@@ -660,10 +660,20 @@ struct rwnx_roc_elem {
     bool mgmt_roc;
     /* Indicate if we have switch on the RoC channel */
     bool on_chan;
-    /* Cookie reported to cfg80211 on ready/expiry: the pre-assigned value on
-     * 7.3+, 0 otherwise (the reported value is RWNX_ROC_COOKIE()). */
+    /* 7.3+: cookie pre-assigned by cfg80211, else 0. Report RWNX_ROC_COOKIE() */
     u64 cookie;
 };
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+#define RWNX_ROC_COOKIE(hw, elem) ((elem)->cookie)
+#else
+#define RWNX_ROC_COOKIE(hw, elem) ((u64)(hw)->roc_cookie_cnt)
+#endif
+
+/* Unpublish hw->roc_elem; caller owns it, pass to rwnx_roc_end() or kfree */
+struct rwnx_roc_elem *rwnx_roc_detach(struct rwnx_hw *rwnx_hw);
+/* Notify cfg80211, deinit off-channel TXQ, advance cookie, free */
+void rwnx_roc_end(struct rwnx_hw *rwnx_hw, struct rwnx_roc_elem *roc_elem);
 
 /* Structure containing channel survey information received from MAC */
 struct rwnx_survey_info {
@@ -777,6 +787,8 @@ struct rwnx_hw {
 #endif
     /* RoC Management */
     struct rwnx_roc_elem *roc_elem;             /* Information provided by cfg80211 in its remain on channel request */
+    bool roc_reserved;                          /* send_roc in flight */
+    bool roc_ending;                            /* detached, rwnx_roc_end() not done */
     u32 roc_cookie_cnt;                         /* Counter used to identify RoC request sent by cfg80211 */
 
     struct rwnx_cmd_mgr *cmd_mgr;
