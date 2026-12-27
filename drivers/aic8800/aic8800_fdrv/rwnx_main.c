@@ -9008,8 +9008,25 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 	cancel_work_sync(&rwnx_hw->pwrloss_work);
 #endif
 
-    /* unlink under lock, sync outside it: defrag_timeout_cb() takes
-     * defrag_lock and skips unlinked entries */
+#ifdef CONFIG_DEBUG_FS
+    rwnx_dbgfs_unregister(rwnx_hw);
+#endif
+	flush_workqueue(rwnx_hw->apmStaloss_wq);
+	destroy_workqueue(rwnx_hw->apmStaloss_wq);
+
+    rwnx_wdev_unregister(rwnx_hw);
+	if(rwnx_hw->wiphy){
+		AICWFDBG(LOGINFO, "%s wiphy_unregister \r\n", __func__);
+    	wiphy_unregister(rwnx_hw->wiphy);
+	}
+
+#ifdef AICWF_USB_SUPPORT
+    /* last fw reply was above; rmmod gets here with RX still live */
+    aicwf_usb_rx_quiesce(rwnx_hw->usbdev);
+#endif
+
+    /* RX stopped: no new entries. unlink under lock, sync outside it:
+     * defrag_timeout_cb() takes defrag_lock and skips unlinked entries */
     for (;;) {
         spin_lock_bh(&rwnx_hw->defrag_lock);
         defrag_ctrl = list_first_entry_or_null(&rwnx_hw->defrag_list,
@@ -9025,17 +9042,6 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
         kfree(defrag_ctrl);
     }
 
-#ifdef CONFIG_DEBUG_FS
-    rwnx_dbgfs_unregister(rwnx_hw);
-#endif
-	flush_workqueue(rwnx_hw->apmStaloss_wq);
-	destroy_workqueue(rwnx_hw->apmStaloss_wq);
-
-    rwnx_wdev_unregister(rwnx_hw);
-	if(rwnx_hw->wiphy){
-		AICWFDBG(LOGINFO, "%s wiphy_unregister \r\n", __func__);
-    	wiphy_unregister(rwnx_hw->wiphy);
-	}
     rwnx_radar_detection_deinit(&rwnx_hw->radar);
     rwnx_platform_off(rwnx_hw, NULL);
     kmem_cache_destroy(rwnx_hw->sw_txhdr_cache);

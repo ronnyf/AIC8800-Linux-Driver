@@ -1616,9 +1616,7 @@ void reord_deinit_sta(struct aicwf_rx_priv* rx_priv, struct reord_ctrl_info *reo
         preorder_ctrl = &reord_info->preorder_ctrl[i];
 		if(preorder_ctrl->enable){
 			preorder_ctrl->enable = false;
-	        if (timer_pending(&preorder_ctrl->reord_timer)) {
-	            ret = del_timer_sync(&preorder_ctrl->reord_timer);
-	        }
+	        ret = del_timer_sync(&preorder_ctrl->reord_timer);
 	        cancel_work_sync(&preorder_ctrl->reord_timer_work);
 		}
 

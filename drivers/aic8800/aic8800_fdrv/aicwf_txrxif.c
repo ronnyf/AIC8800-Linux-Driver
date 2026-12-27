@@ -214,12 +214,10 @@ void aicwf_bus_deinit(struct device *dev)
 
 #ifdef AICWF_USB_SUPPORT
     usb = bus_if->bus_priv.usb;
-	aicwf_usb_cancel_all_urbs(usb);//AIDEN
-    /* RX kthreads use rwnx_hw: stop before platform deinit frees it */
-    if (usb->rx_priv)
-        aicwf_rx_stop_threads(usb->rx_priv);
+    aicwf_usb_rx_quiesce(usb);
 
-    if(g_rwnx_plat && g_rwnx_plat->enabled){
+    /* per device: g_rwnx_plat is whichever dongle probed last */
+    if (usb->rwnx_hw && usb->rwnx_hw->plat->enabled) {
         rwnx_platform_deinit(usb->rwnx_hw);
     }else{
     	AICWFDBG(LOGINFO, "%s g_rwnx_plat->enabled is false\r\n", __func__);
@@ -1089,6 +1087,26 @@ void aicwf_rx_stop_threads(struct aicwf_rx_priv* rx_priv)
 #endif
 #endif
 }
+
+#ifdef AICWF_USB_SUPPORT
+/* stop all RX work that touches rwnx_hw; before wiphy_free. Idempotent */
+void aicwf_usb_rx_quiesce(struct aic_usb_dev *usb)
+{
+#ifdef AICWF_RX_REORDER
+    struct reord_ctrl_info *reord_info, *tmp;
+#endif
+
+    aicwf_bus_stop(usb->bus_if);
+    aicwf_usb_cancel_all_urbs(usb);
+    if (!usb->rx_priv)
+        return;
+    aicwf_rx_stop_threads(usb->rx_priv);
+#ifdef AICWF_RX_REORDER
+    list_for_each_entry_safe(reord_info, tmp, &usb->rx_priv->stas_reord_list, list)
+        reord_deinit_sta(usb->rx_priv, reord_info);
+#endif
+}
+#endif
 
 void aicwf_rx_deinit(struct aicwf_rx_priv* rx_priv)
 {

@@ -291,6 +291,9 @@ void aicwf_bus_deinit(struct device *dev);
 void aicwf_tx_deinit(struct aicwf_tx_priv* tx_priv);
 void aicwf_rx_deinit(struct aicwf_rx_priv* rx_priv);
 void aicwf_rx_stop_threads(struct aicwf_rx_priv* rx_priv);
+#ifdef AICWF_USB_SUPPORT
+void aicwf_usb_rx_quiesce(struct aic_usb_dev *usb);
+#endif
 struct aicwf_tx_priv* aicwf_tx_init(void *arg);
 struct aicwf_rx_priv* aicwf_rx_init(void *arg);
 void aicwf_frame_queue_init(struct frame_queue *pq, int num_prio, int max_len);
