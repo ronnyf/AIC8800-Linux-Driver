@@ -47,9 +47,15 @@ jobs:
           fi
           echo "Considering ${#TAGS[@]} release(s): ${TAGS[*]}"
           for t in "${TAGS[@]}"; do
+            # API/download errors must fail, else a release silently drops out
+            ASSETS=$(gh release view "$t" --repo "$GITHUB_REPOSITORY" \
+              --json assets --jq '.assets[].name')
+            if ! grep -q '\.pkg\.tar\.zst$' <<< "$ASSETS"; then
+              echo "note: ${t} has no pacman package asset, skipping"
+              continue
+            fi
             gh release download "$t" --repo "$GITHUB_REPOSITORY" \
-              --pattern '*.pkg.tar.zst' --dir repo/x86_64 --clobber \
-              || echo "note: ${t} has no pacman package asset, skipping"
+              --pattern '*.pkg.tar.zst' --dir repo/x86_64 --clobber
           done
           COUNT=$(find repo/x86_64 -name '*.pkg.tar.zst' | wc -l)
           if [ "$COUNT" -eq 0 ]; then
@@ -77,9 +83,7 @@ jobs:
             echo "::error title=Signing key::REPO_SIGNING_KEY / REPO_SIGNING_PASSPHRASE missing on the github-pages environment"
             exit 1
           fi
-          # Never print these values: an armored multi-line key written to the
-          # log would leak past its first line, which log masking does not
-          # reliably cover.
+          # Never print: masking misses multi-line keys
           umask 077
           mkdir -p .signing
           # Accept either the raw armored key or base64 of it
@@ -90,7 +94,7 @@ jobs:
           fi
           # No trailing newline: the container hex-encodes these exact bytes
           printf '%s' "$PASSPHRASE" > .signing/pass.txt
-          gpg --batch --show-keys .signing/key.gpg >/dev/null \
+          gpg --batch --with-colons --show-keys .signing/key.gpg | grep -q '^sec:' \
             || { echo "::error title=Signing key::secret does not decode to a GPG private key"; exit 1; }
           SEC_FPR=$(gpg --batch --with-colons --show-keys .signing/key.gpg \
             | awk -F: '/^fpr/{print $10; exit}')
@@ -99,7 +103,7 @@ jobs:
 
       - name: Build repository database
         run: |
-          docker run --rm \
+          docker run --rm --network none \
             -v "${PWD}/repo/x86_64:/repo" \
             -v "${PWD}/.signing/key.gpg:/key.gpg:ro" \
             -v "${PWD}/.signing/pass.txt:/pass.txt:ro" \
@@ -108,31 +112,29 @@ jobs:
             bash -euo pipefail -c '
               export GNUPGHOME=$(mktemp -d)
               chmod 700 "${GNUPGHOME}"
-              # The key keeps its passphrase; seed the agent cache once so
-              # every sign (including the gpg invocation inside repo-add,
-              # which cannot take passphrase options) works without a TTY.
+              # repo-add takes no passphrase options, so preset the agent cache
               printf "allow-preset-passphrase\n" > "${GNUPGHOME}/gpg-agent.conf"
               gpg --batch --import /key.gpg
-              # Sign with the committed key specifically, not whichever key
-              # happens to be listed first (would be ambiguous if the secret
-              # ever carries more than one key). The keygrip indexes the
-              # agent cache, the fingerprint names the key to sign with.
+              # "!" forces the primary key: only its keygrip is preset
               KEYGRIP=$(gpg --batch --with-colons --with-keygrip --list-secret-keys \
-                "$EXPECTED_FPR" | awk -F: "\$1==\"grp\"{print \$10; exit}")
+                "$EXPECTED_FPR" | awk -F: "\$1==\"grp\"{print \$10; exit}" || true)
               [ -n "$KEYGRIP" ] \
                 || { echo "ERROR: committed key ${EXPECTED_FPR} not found in the signing secret"; exit 1; }
               PASS_HEX=$(od -An -v -tx1 /pass.txt | tr -d " \n")
-              gpg-connect-agent --homedir "${GNUPGHOME}" \
-                "PRESET_PASSPHRASE ${KEYGRIP} -1 ${PASS_HEX}" /bye >/dev/null
+              # exits 0 on ERR too
+              REPLY=$(gpg-connect-agent --homedir "${GNUPGHOME}" \
+                "PRESET_PASSPHRASE ${KEYGRIP} -1 ${PASS_HEX}" /bye)
+              [ "$REPLY" = OK ] \
+                || { echo "ERROR: passphrase preset failed: ${REPLY}"; exit 1; }
               for p in *.pkg.tar.zst; do
-                gpg --batch --local-user "$EXPECTED_FPR" --detach-sign "$p"
+                gpg --batch --local-user "${EXPECTED_FPR}!" --detach-sign "$p"
                 gpg --verify "$p.sig" "$p" >/dev/null
               done
               # Version-sort so the newest package is added last: a pacman db
               # holds one entry per pkgname, and the last one added wins.
               mapfile -t PKGS < <(ls -1 *.pkg.tar.zst | sort -V)
               printf "adding: %s\n" "${PKGS[@]}"
-              GPGKEY="$EXPECTED_FPR" repo-add --sign "'"${REPO_NAME}"'.db.tar.zst" "${PKGS[@]}"
+              GPGKEY="${EXPECTED_FPR}!" repo-add --sign "'"${REPO_NAME}"'.db.tar.zst" "${PKGS[@]}"
               gpg --verify "'"${REPO_NAME}"'.db.tar.zst.sig" "'"${REPO_NAME}"'.db.tar.zst" >/dev/null
               # Pages does not serve symlinks, and pacman fetches the bare
               # .db/.files names plus their .sig files, so replace the
@@ -148,15 +150,14 @@ jobs:
                 if [ ! -e "$short" ] && [ -f "$long" ]; then cp "$long" "$short"; fi
               done
             '
+          rm -f .signing/key.gpg .signing/pass.txt
           cp aic8800-key.asc "repo/x86_64/${REPO_NAME}-key.asc"
           echo "--- repository contents ---"
           ls -l repo/x86_64
 
       - name: Verify the database is readable by pacman
         run: |
-          # A served db that pacman cannot parse would fail silently on users'
-          # machines, so assert the package is resolvable from it with the
-          # distro-default strict SigLevel, not Optional TrustAll.
+          # Catch db/signature rejects before deploy
           docker run --rm \
             -v "${PWD}/repo/x86_64:/repo:ro" \
             -v "${PWD}/aic8800-key.asc:/key.asc:ro" \
@@ -195,10 +196,15 @@ jobs:
             <h2>Add the repository</h2>
             <p>Append to <code>/etc/pacman.conf</code>:</p>
           <pre>[${REPO_NAME}]
+          SigLevel = Required DatabaseRequired
           Server = ${BASE}/x86_64</pre>
             <p>Trust the repository key once:</p>
-          <pre>sudo pacman-key --add ${BASE}/x86_64/aic8800-key.asc
+          <pre>curl -fsSL ${BASE}/x86_64/aic8800-key.asc | sudo pacman-key --add -
           sudo pacman-key --lsign-key ${KEY_FPR}</pre>
+            <p><strong>Added this repository before it was signed?</strong>
+              <code>pacman -Syu</code> fails until you run the two commands above.
+              Also replace <code>SigLevel = Optional TrustAll</code> with the line
+              shown.</p>
 
             <h2>Install</h2>
           <pre>sudo pacman -Sy ${REPO_NAME}/aic8800-fdrv-dkms</pre>
@@ -209,9 +215,9 @@ jobs:
 
             <h2>A note on signing</h2>
             <p>Packages and the repository database are PGP signed with the key
-              above (fingerprint <code>${KEY_FPR}</code>), which is why no
-              <code>SigLevel</code> override is needed — pacman's default
-              <code>Required DatabaseOptional</code> applies. Note that a
+              above (fingerprint <code>${KEY_FPR}</code>).
+              <code>DatabaseRequired</code> makes pacman reject an unsigned
+              database. Note that a
               signature does not prove who runs the pipeline: it only means
               the contents match the private key held by this repository's CI.
               If that is not acceptable, build from the
@@ -237,32 +243,31 @@ jobs:
         run: |
           BASE='${{ steps.deploy.outputs.page_url }}'
           BASE="${BASE%/}"
-          DB="${BASE}/x86_64/${REPO_NAME}.db"
-          # A fresh deployment can take a moment to be served.
+          served() {
+            curl -fsSL "${BASE}/x86_64/$1" -o ".signing/served-$2" \
+              && cmp -s "repo/x86_64/$1" ".signing/served-$2"
+          }
+          # db.sig differs per publish, so a match means the new deploy is live
+          READY=0
           for i in $(seq 1 20); do
-            CODE=$(curl -sS -o /dev/null -w '%{http_code}' "$DB" || true)
-            [ "$CODE" = "200" ] && break
-            echo "attempt ${i}: ${DB} -> ${CODE}, retrying"
+            if served "${REPO_NAME}.db.sig" db.sig \
+              && served "${REPO_NAME}-key.asc" key.asc; then
+              READY=1
+              break
+            fi
+            echo "attempt ${i}: new deployment not served yet, retrying"
             sleep 15
           done
-          if [ "$CODE" != "200" ]; then
-            echo "::error title=Repo unreachable::${DB} returned ${CODE}"
+          if [ "$READY" != 1 ]; then
+            echo "::error title=Repo stale::${BASE}/x86_64 does not serve the new db.sig and key"
             exit 1
           fi
-          # The served public key must be byte-identical to the committed one,
-          # fetched from the same URL the docs tell users to use (Pages serves
-          # repo/x86_64 under x86_64/)
-          curl -fsSL "${BASE}/x86_64/aic8800-key.asc" -o .signing/served-key.asc
-          cmp -s aic8800-key.asc .signing/served-key.asc \
-            || { echo "::error title=Key mismatch::served -key.asc differs from aic8800-key.asc"; exit 1; }
-          # Resolve and download through the real URL, not a local path: this is
-          # what catches anything Pages serves differently from the filesystem,
-          # such as the symlinks repo-add creates. Strict SigLevel, trusted key.
+          # Real URL: catches what Pages serves differently, e.g. symlinks
           set -o pipefail
           if ! docker run --rm \
               -v "${PWD}/.signing/served-key.asc:/key.asc:ro" \
               -v "${PWD}/scripts/pacman-smoke.sh:/opt/pacman-smoke.sh:ro" \
-              archlinux:base /opt/pacman-smoke.sh /key.asc "${BASE}/x86_64" "${REPO_NAME}" "${KEY_FPR}" 1 \
+              archlinux:base /opt/pacman-smoke.sh /key.asc "${BASE}/x86_64" "${REPO_NAME}" "${KEY_FPR}" \
             2>&1 | tee /tmp/smoke.log; then
             tail -n 15 /tmp/smoke.log | while IFS= read -r line; do
               echo "::error title=Smoke test::${line}"

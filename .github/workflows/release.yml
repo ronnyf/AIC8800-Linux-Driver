@@ -145,6 +145,9 @@ jobs:
             DKMS rebuilds the modules automatically on each kernel update.
             Make sure the matching headers are installed for your kernel
             (`linux-headers`, `linux-cachyos-headers`, etc.).
+
+            **pacman repository users:** the repository is now signed. Import its
+            key before `pacman -Syu`: [upgrade steps](https://github.com/${{ github.repository }}#upgrading-from-the-unsigned-repository).
           files: |
             ${{ steps.tarball.outputs.tarball }}
             ${{ steps.pacman.outputs.pkg }}
@@ -264,3 +267,4 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/pacman-repo.yml
+    secrets: inherit   # else github-pages env secrets arrive empty
