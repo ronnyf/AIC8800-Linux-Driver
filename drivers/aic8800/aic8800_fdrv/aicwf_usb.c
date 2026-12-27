@@ -949,6 +949,10 @@ static void aicwf_usb_tx_prepare(struct aic_usb_dev *usb_dev)
     while(!list_empty(&usb_dev->tx_post_list)){
         usb_buf = aicwf_usb_tx_dequeue(usb_dev, &usb_dev->tx_post_list,
             &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
+#ifdef CONFIG_USB_ALIGN_DATA
+        kfree(usb_buf->usb_align_data);
+        usb_buf->usb_align_data = NULL;
+#endif
         #ifndef CONFIG_USB_TX_AGGR
         if(usb_buf->skb) {
             /* cfm buf is kmalloc, not skb */
@@ -1157,7 +1161,6 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
 {
     struct aicwf_usb_buf *usb_buf;
     int ret = 0;
-    u8* data = NULL;
 
 #ifdef CONFIG_USB_TX_AGGR
     if (!aicwf_is_framequeue_empty(&usb_dev->tx_priv->txq)) {
@@ -1180,7 +1183,6 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
             usb_err("can not get usb_buf from tx_post_list!\n");
             return;
         }
-        data = usb_buf->skb->data;
 
         ret = usb_submit_urb(usb_buf->urb, GFP_KERNEL);
         if (ret) {
