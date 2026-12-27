@@ -84,6 +84,7 @@ Key files: `rwnx_main.c`, `rwnx_tx.c/rwnx_rx.c`, `rwnx_msg_tx.c/rwnx_msg_rx.c`, 
 
 ## Kernel Compatibility
 
+- **Minimum: 6.1** (oldest CI build, Debian 12). No new compat code for older kernels; existing pre-6.1 guards are unverified legacy
 - Tested: CachyOS kernel 6.19.12-1-cachyos (clang 22.1.x), Arch Linux kernel 6.17.1-arch1-1  
 - Build-verified: CachyOS kernel 7.4.0-6-cachyos, CachyOS kernel 7.3.3-1-cachyos, Arch kernel 7.2.14-arch1-1 (cfg80211 7.3/7.4 API changes; 7.4 build only, earlier runtime-verified by contributors on Nobara/Fedora 44)  
 - Compatibility macros in `rwnx_compat.h`/`rwnx_defs.h`  

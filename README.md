@@ -8,7 +8,8 @@ AIC8800 WiFi driver for AIC8800D80/AIC8800DC/AIC8800DW chips, tested on CachyOS 
 
 ## Overview
 
-This driver provides fullmac WiFi support for AIC8800 series chips on Linux kernels 6.0 through 7.4.
+This driver provides fullmac WiFi support for AIC8800 series chips on Linux kernels 6.1 through 7.4.
+Minimum kernel: 6.1 (Debian 12, oldest CI build). Older kernels unsupported.
 Tested and verified on kernel 6.19.10 with LLVM/Clang compilation.
 
 Kernel 7.3 turned the cfg80211 `cookie` from an output parameter into a
@@ -32,7 +33,8 @@ Kernel 7.4: cfg80211 key ops take `enum nl80211_key_type` instead of
 - **Kernel 7.4 build-verified**: CachyOS 7.4.0-6-cachyos, LLVM/Clang 23.1.7 (also regression-built against 7.3.11-arch1-2 and 6.18.68-1-cachyos-lts with gcc 16)
 
 Every pull request is additionally compiled in CI against the current Arch
-`linux-headers` and `linux-lts-headers`, the Arch testing headers, and
+`linux-headers` and `linux-lts-headers`, the Arch testing headers, Ubuntu
+24.04/26.04, Debian 12/13, and
 upstream v7.2, v7.3 and v7.4 trees built twice — once with gcc, once with clang.
 The upstream jobs are the ones that actually exercise the newest
 version-guarded code paths (>= 7.2, >= 7.3 and >= 7.4), since the packaged kernels in

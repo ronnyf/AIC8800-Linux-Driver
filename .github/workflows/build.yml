@@ -102,8 +102,8 @@ jobs:
           fi
 
   # Arch's "LTS" is newer than Debian's current stable, so the jobs above leave
-  # 6.0-6.16 unexercised - exactly where the cfg80211 compat guards bite, and
-  # the kernels users actually install the .deb on. Between them these three
+  # 6.1-6.16 unexercised - exactly where the cfg80211 compat guards bite, and
+  # the kernels users actually install the .deb on. Between them these jobs
   # cover every combination of the two guarded signatures.
   build-distro:
     name: Build against ${{ matrix.label }}
@@ -114,6 +114,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 6.1: minimum supported kernel.
+          - label: Debian 12
+            image: debian:12
+            headers: linux-headers-amd64
           # set_monitor_channel without dev, set_tx_power without radio_idx.
           - label: Ubuntu 24.04 LTS
             image: ubuntu:24.04
