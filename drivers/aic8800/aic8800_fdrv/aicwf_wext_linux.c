@@ -1210,8 +1210,7 @@ void aicwf_wext_scanre_drain(struct rwnx_hw *rwnx_hw)
 
 	list_for_each_entry_safe(scan_re, tmp, &rwnx_hw->wext_scanre_list, scanu_re_list) {
 		list_del(&scan_re->scanu_re_list);
-		/* Each entry holds the cfg80211_inform_bss() ref taken when
-		 * the result was collected; drop it here, not only on drain. */
+		/* ref from cfg80211_inform_bss() */
 		if (scan_re->bss) {
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 9, 0)
 			cfg80211_put_bss(scan_re->bss);

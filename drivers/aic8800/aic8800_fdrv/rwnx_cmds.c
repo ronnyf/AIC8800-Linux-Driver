@@ -274,10 +274,7 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
                 cmd->result = -ETIMEDOUT;
                 cmd_complete(cmd_mgr, cmd);
             }
-            /* cmd_complete() deliberately does not unlink: the success
-	     * path above does it after the wait. Unlink here too, or the
-	     * caller frees a cmd that is still on cmd_mgr->cmds and a late
-	     * confirmation memcpy()s into its (stack) e2a_msg. */
+            /* unlink, else late cfm writes into caller's freed cmd */
             list_del(&cmd->list);
             cmd_mgr->queue_sz--;
             cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
@@ -404,9 +401,7 @@ void cmd_mgr_task_process(struct work_struct *work)
                     next->result = -ETIMEDOUT;
                     cmd_complete(cmd_mgr, next);
                 }
-                /* Same as the queue() timeout above: unlink, or the
-		 * timed-out cmd stays queued with WAIT_CFM set and a late
-		 * confirmation writes into freed memory. */
+                /* unlink, as in cmd_mgr_queue() timeout */
                 list_del(&next->list);
                 cmd_mgr->queue_sz--;
                 next->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;

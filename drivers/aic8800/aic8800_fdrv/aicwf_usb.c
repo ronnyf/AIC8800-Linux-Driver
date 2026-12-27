@@ -951,8 +951,7 @@ static void aicwf_usb_tx_prepare(struct aic_usb_dev *usb_dev)
             &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
         #ifndef CONFIG_USB_TX_AGGR
         if(usb_buf->skb) {
-            /* Same cfm rule as aicwf_usb_tx_complete: cfm buffers are
-	     * raw kmalloc memory, not skbs. */
+            /* cfm buf is kmalloc, not skb */
             if (usb_buf->cfm == false) {
                 dev_kfree_skb(usb_buf->skb);
             }
@@ -1205,9 +1204,7 @@ fail:
         usb_buf->usb_align_data = NULL;
 	}
 #endif
-        /* cfm buffers hold a raw kmalloc buffer, not an skb (see
-	 * aicwf_usb_tx_complete); freeing one with dev_kfree_skb()
-	 * corrupts the heap. */
+        /* cfm buf is kmalloc, not skb */
         if (usb_buf->cfm == false) {
             dev_kfree_skb(usb_buf->skb);
         }
@@ -1858,8 +1855,7 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
             buf_align = usb_buf->usb_align_data + (align_param - align);
             memcpy(buf_align, buf, buf_len);
         } else {
-            /* No aligned copy available: submit the unaligned buffer
-	     * rather than a NULL transfer buffer. */
+            /* no aligned copy: send unaligned, not NULL */
             buf_align = buf;
         }
     } else {
@@ -2521,10 +2517,7 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     ret = aicwf_rwnx_usb_platform_init(usb_dev);
 	if (ret < 0) {
         AICWFDBG(LOGERROR, "aicwf_rwnx_usb_platform_init err %d\n", ret);
-        /* rwnx_cfg80211_init() may have set this before failing; a
-	 * stale pointer makes a later unplug run the RX completion
-	 * path against a half-initialised device and block forever
-	 * on aicwf_deinit_sem. */
+        /* may be set by failed init; stale ptr hangs later unplug */
         usb_dev->rwnx_hw = NULL;
         goto out_free_bus;
     }
