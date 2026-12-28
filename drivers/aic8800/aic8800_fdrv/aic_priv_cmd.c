@@ -12,6 +12,7 @@
 
 #include <linux/netdevice.h>
 #include <linux/ctype.h>
+#include <linux/capability.h>
 #include "rwnx_defs.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_debugfs.h"
@@ -428,6 +429,9 @@ static int aic_priv_cmd_set_rx_meter (struct rwnx_hw *rwnx_hw, int argc, char *a
 {
 	s8_l freq = 0;
 
+	if (argc < 2)
+		return -EINVAL;
+
 	freq = (int)command_strtoul(argv[1], NULL, 10);
 	rwnx_send_rftest_req(rwnx_hw, SET_RX_METER, sizeof(freq), (u8_l *)&freq, NULL);
 	return 0;
@@ -445,7 +449,12 @@ static int aic_priv_cmd_set_set_power (struct rwnx_hw *rwnx_hw, int argc, char *
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
 
+	if (argc < 2)
+		return -EINVAL;
+
 	if (dev->chipid == PRODUCT_ID_AIC8801) {
+		if (argc < 3)
+			return -EINVAL;
 		ana_pwr = command_strtoul(argv[1], NULL, 16);
 		dig_pwr = command_strtoul(argv[2], NULL, 16);
 		pwr = (ana_pwr << 4 | dig_pwr);
@@ -648,6 +657,9 @@ static int aic_priv_cmd_set_vendor_info (struct rwnx_hw *rwnx_hw, int argc, char
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
 
+	if (argc < 2)
+		return -EINVAL;
+
 	vendor_info = command_strtoul(argv[1], NULL, 16);
 	AICWFDBG(LOGINFO, "set vendor info:%x\n", vendor_info);
 	rwnx_send_rftest_req(rwnx_hw, SET_VENDOR_INFO, 1, &vendor_info, &cfm);
@@ -763,6 +775,8 @@ static int aic_priv_cmd_rdwr_pwrlvl (struct rwnx_hw *rwnx_hw, int argc, char *ar
 				} else {
 					size = 12;
 				}
+				if (argc < 3 + size)
+					return -EINVAL;
 				for (idx = 0; idx < size; idx++) {
 					s8_l pwrlvl = (s8_l)command_strtoul(argv[3 + idx], NULL, 10);
 					buf[2 + idx] = (u8_l)pwrlvl;
@@ -1015,23 +1029,25 @@ static int aic_priv_cmd_rdwr_efuse_drvibit (struct rwnx_hw *rwnx_hw, int argc, c
 
 static int aic_priv_cmd_rdwr_efuse_usrdata (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
-	cmd_ef_usrdata_t cmd_ef_usrdata;
+	cmd_ef_usrdata_t cmd_ef_usrdata = {0};
 
 	if (argc <= 1) { // read all
 		cmd_ef_usrdata.func = 0;
 		cmd_ef_usrdata.cnt = 3;
-	} else if (argc >= 2) { // read/write
+	} else {
+		if (argc < 3)
+			return -EINVAL;
 		cmd_ef_usrdata.func = (u8_l)command_strtoul(argv[1], NULL, 10);
 		cmd_ef_usrdata.cnt = (u8_l)command_strtoul(argv[2], NULL, 10);
+		if (cmd_ef_usrdata.cnt > 3 ||
+		    (cmd_ef_usrdata.func == 1 && argc < 3 + cmd_ef_usrdata.cnt))
+			return -EINVAL;
 		if (cmd_ef_usrdata.func == 1) {
 			int idx;
 			for (idx = 0; idx < cmd_ef_usrdata.cnt; idx++) {
 				cmd_ef_usrdata.usrdata[idx] = (u32_l)command_strtoul(argv[3 + idx], NULL, 16);
 			}
 		}
-	} else {
-		AICWFDBG(LOGERROR, "wrong argc: %x\n", argc);
-		return -EINVAL;
 	}
 	rwnx_send_rftest_req(rwnx_hw, RDWR_EFUSE_USRDATA, sizeof(cmd_ef_usrdata), (u8_l *)&cmd_ef_usrdata, &cfm);
 	memcpy(command, &cfm.rftest_result[0], 12);
@@ -1096,6 +1112,9 @@ static int aic_priv_cmd_rdwr_efuse_he_off (struct rwnx_hw *rwnx_hw, int argc, ch
 {
 	u8_l func = 0;
 
+	if (argc < 2)
+		return -EINVAL;
+
 	func = command_strtoul(argv[1], NULL, 10);
 	AICWFDBG(LOGINFO, "set he off: %d\n", func);
 	if(func == 1 || func == 0) {
@@ -1125,7 +1144,7 @@ static int aic_priv_cmd_set_cob_cal (struct rwnx_hw *rwnx_hw, int argc, char *ar
 {
 	cmd_rf_setcobcal_t setcob_cal;
 
-	if (argc < 3)
+	if (argc < 4)
 		return -EINVAL;
 	setcob_cal.dutid = command_strtoul(argv[1], NULL, 10);
 	setcob_cal.chip_num = command_strtoul(argv[2], NULL, 10);
@@ -1804,7 +1823,12 @@ int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val)
     return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
+int android_priv_cmd(struct net_device *net, struct ifreq *ifr,
+		     void __user *data, int cmd)
+#else
 int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
+#endif
 {
 #define PRIVATE_COMMAND_MAX_LEN 8192
 #define PRIVATE_COMMAND_DEF_LEN 4096
@@ -1813,24 +1837,27 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 	int ret = 0;
 	char *command = NULL;
 	int bytes_written = 0;
-	android_wifi_priv_cmd priv_cmd;
+	android_wifi_priv_cmd priv_cmd = { 0 };
 	int buf_size = 0;
 	int skip = 0;
 	char *country = NULL;
 	struct ieee80211_regdomain *regdomain;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
+	void __user *user_data = data;
+#else
+	void __user *user_data = ifr->ifr_data;
+#endif
 	//int index = 0;
+
+	if (!capable(CAP_NET_ADMIN))
+		return -EPERM;
 
 	RWNX_DBG(RWNX_FN_ENTRY_STR);
 
 	///todo: add our lock
 	//net_os_wake_lock(net);
 
-
-/*	if (!capable(CAP_NET_ADMIN)) {
-		ret = -EPERM;
-		goto exit;
-	}*/
-	if (!ifr->ifr_data) {
+	if (!user_data) {
 		ret = -EINVAL;
 		goto exit;
 	}
@@ -1843,7 +1870,7 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 #endif
 	{
 		compat_android_wifi_priv_cmd compat_priv_cmd;
-		if (copy_from_user(&compat_priv_cmd, ifr->ifr_data, sizeof(compat_android_wifi_priv_cmd))) {
+		if (copy_from_user(&compat_priv_cmd, user_data, sizeof(compat_android_wifi_priv_cmd))) {
 		ret = -EFAULT;
 			goto exit;
 		}
@@ -1853,7 +1880,7 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 	} else
 #endif /* CONFIG_COMPAT */
 	{
-		if (copy_from_user(&priv_cmd, ifr->ifr_data, sizeof(android_wifi_priv_cmd))) {
+		if (copy_from_user(&priv_cmd, user_data, sizeof(android_wifi_priv_cmd))) {
 			ret = -EFAULT;
 			goto exit;
 		}
@@ -1978,6 +2005,11 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
         int i;
         u8 *offset;
 
+        if (priv_cmd.total_len < (int)(strlen(CMD_GET_CS_INFO) + 1 + 18)) {
+            ret = -EINVAL;
+            goto exit;
+        }
+
         AICWFDBG(LOGDEBUG, "CMD_GET_CS_INFO,len=%d\n", priv_cmd.total_len);
         offset = command + (strlen(CMD_GET_CS_INFO) + 1);
         for(i=0; i<6; i++) {
@@ -1986,7 +2018,8 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
         }
         bytes_written = get_cs_info(vif, mac_addr, val);
         AICWFDBG(LOGDEBUG, "bytewritten=%d, addr=%pM\n", bytes_written, mac_addr);
-
+        if (bytes_written < 0)
+            goto exit;
 
         memcpy(command, val, bytes_written);
 
@@ -1998,27 +2031,27 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 	bytes_written = handle_private_cmd(net, command, priv_cmd.total_len);
 
 exit:
-	if (bytes_written >= 0) {
-		if ((bytes_written == 0) && (priv_cmd.total_len > 0)) {
-			command[0] = '\0';
-		}
-		if (bytes_written >= priv_cmd.total_len) {
-			AICWFDBG(LOGINFO, "%s: err. bytes_written:%d >= buf_size:%d \n",
-				__FUNCTION__, bytes_written, buf_size);
-			goto exit;
-		}
-		bytes_written++;
-		priv_cmd.used_len = bytes_written;
-		if (copy_to_user(priv_cmd.buf, command, bytes_written)) {
-		    AICWFDBG(LOGINFO, "%s: failed to copy data to user buffer\n", __FUNCTION__);
-			    ret = -EFAULT;
-		}
-	}
-	else {
-		/* Propagate the error */
+	if (bytes_written < 0) {
 		ret = bytes_written;
+		goto cleanup;
+	}
+	if (ret < 0 || !command)
+		goto cleanup;
+	if ((bytes_written == 0) && (priv_cmd.total_len > 0))
+		command[0] = '\0';
+	if (bytes_written >= priv_cmd.total_len) {
+		AICWFDBG(LOGINFO, "%s: err. bytes_written:%d >= buf_size:%d \n",
+			__FUNCTION__, bytes_written, buf_size);
+		goto cleanup;
+	}
+	bytes_written++;
+	priv_cmd.used_len = bytes_written;
+	if (copy_to_user(priv_cmd.buf, command, bytes_written)) {
+		AICWFDBG(LOGINFO, "%s: failed to copy data to user buffer\n", __FUNCTION__);
+		ret = -EFAULT;
 	}
 
+cleanup:
 	///todo: add our unlock
 	//net_os_wake_unlock(net);
 	kfree(command);
