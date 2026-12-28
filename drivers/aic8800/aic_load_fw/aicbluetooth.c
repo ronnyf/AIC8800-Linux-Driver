@@ -1183,7 +1183,7 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 
 	p = rawdata;
 
-	if (memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
+	if (size < 16 || memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
 		AICWFDBG(LOGERROR, "TAG err\n");
 		ret = -1;
 		goto err;
@@ -1191,7 +1191,12 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 	p += 16;
 
 	while (p - rawdata < size) {
-		//printk("size = %d  p - rawdata = %d \r\n", size, p - rawdata);
+		/* name[16] + type + len */
+		if (size - (p - rawdata) < 24) {
+			AICWFDBG(LOGERROR, "truncated patch table header\n");
+			ret = -EINVAL;
+			goto err;
+		}
 		new = vzalloc(sizeof(struct aicbt_patch_table));
 		if (!new) {
 			ret = -ENOMEM;
@@ -1222,6 +1227,11 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 		if((cur->type )  >= 1000 || cur->len == 0) {//Temp Workaround
 			cur->len = 0;
 		}else{
+			if ((long)cur->len > (size - (p - rawdata)) / 8) {
+				AICWFDBG(LOGERROR, "patch table data overruns file\n");
+				ret = -EINVAL;
+				goto err;
+			}
 			cur->data = vzalloc(cur->len * 8);
 			if (!cur->data) {
 				ret = -ENOMEM;
@@ -1546,7 +1556,7 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 
 	p = rawdata;
 
-	if (memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
+	if (size < 16 || memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
 		AICWFDBG(LOGERROR, "TAG err\n");
 		ret = -1;
 		goto err;
@@ -1554,7 +1564,12 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 	p += 16;
 
 	while (p - rawdata < size) {
-		//printk("size = %d  p - rawdata = %d \r\n", size, p - rawdata);
+		/* name[16] + type + len */
+		if (size - (p - rawdata) < 24) {
+			AICWFDBG(LOGERROR, "truncated patch table header\n");
+			ret = -EINVAL;
+			goto err;
+		}
 		new = vzalloc(sizeof(struct aicbt_patch_table));
 		if (!new) {
 			ret = -ENOMEM;
@@ -1585,6 +1600,11 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 		if((cur->type )  >= 1000 || cur->len == 0) {//Temp Workaround
 			cur->len = 0;
 		}else{
+			if ((long)cur->len > (size - (p - rawdata)) / 8) {
+				AICWFDBG(LOGERROR, "patch table data overruns file\n");
+				ret = -EINVAL;
+				goto err;
+			}
 			cur->data = vzalloc(cur->len * 8);
 			if (!cur->data) {
 				ret = -ENOMEM;
