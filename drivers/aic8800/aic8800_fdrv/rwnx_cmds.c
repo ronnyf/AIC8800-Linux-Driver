@@ -356,6 +356,7 @@ void cmd_mgr_task_process(struct work_struct *work)
     struct rwnx_cmd_mgr *cmd_mgr = container_of(work, struct rwnx_cmd_mgr, cmdWork);
     struct rwnx_cmd *cur, *next = NULL;
     unsigned long tout;
+    long left;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -393,19 +394,18 @@ void cmd_mgr_task_process(struct work_struct *work)
             kfree(next->a2e_msg);
 
             tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-            if (!wait_for_completion_killable_timeout(&next->complete, tout)) {
+            left = wait_for_completion_killable_timeout(&next->complete, tout);
+            spin_lock_bh(&cmd_mgr->lock);
+            if (!left) {
                 AICWFDBG(LOGERROR, "%s cmd timed-out cmd_mgr->queue_sz:%d\n", __func__, cmd_mgr->queue_sz);
                 cmd_dump(next);
-                spin_lock_bh(&cmd_mgr->lock);
                 //AIDEN  workaround
                 cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
                 if (!(next->flags & RWNX_CMD_FLAG_DONE)) {
                     next->result = -ETIMEDOUT;
                     cmd_complete(cmd_mgr, next);
                 }
-            } else {
-				spin_lock_bh(&cmd_mgr->lock);
-			}
+            }
             cmd_mgr_unlink(cmd_mgr, next, usbdev->rwnx_hw);
             spin_unlock_bh(&cmd_mgr->lock);
             rwnx_cmd_free(next);
