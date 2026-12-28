@@ -9146,9 +9146,9 @@ struct completion hostif_register_done;
 
 #define REGISTRATION_TIMEOUT                     9000
 
-void aicwf_hostif_ready(struct rwnx_plat *plat)
+void aicwf_hostif_ready(void)
 {
-	plat->enabled = true;
+	g_rwnx_plat->enabled = true;
 	complete(&hostif_register_done);
 }
 

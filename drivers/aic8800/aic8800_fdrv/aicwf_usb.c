@@ -2496,7 +2496,7 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
         AICWFDBG(LOGERROR, "aicwf_rwnx_usb_platform_init err %d\n", ret);
         goto out_free_bus;
     }
-    aicwf_hostif_ready(usb_dev->rwnx_hw->plat);
+    aicwf_hostif_ready();
 
 #ifdef CONFIG_GPIO_WAKEUP
 	rwnx_register_hostwake_irq(usb_dev->dev);
