@@ -950,7 +950,9 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
             return ret;
 	msleep(150);
     }
-	
+
+	/* unread results of a previous scan would shadow fresh ones (BSSID dedup) */
+	aicwf_wext_scanre_drain(rwnx_hw);
 	rwnx_hw->wext_scan = 1;
 
 	request = (struct cfg80211_scan_request *)vmalloc(sizeof(struct cfg80211_scan_request));
