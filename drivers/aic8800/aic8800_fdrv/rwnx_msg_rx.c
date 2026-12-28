@@ -691,6 +691,9 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 	u16 capability, beacon_interval;
 	u16 len = ind->length;
 
+	if (len < offsetof(struct ieee80211_mgmt, u.probe_resp.variable))
+		return 0;
+
 #if 0    
 	const u8 *ie = mgmt->u.beacon.variable;
 	char *ssid = NULL;
