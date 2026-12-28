@@ -283,14 +283,15 @@ static void aicwf_usb_rx_complete(struct urb *urb)
         if(urb->status < 0){
             AICWFDBG(LOGDEBUG, "%s urb->status:%d \r\n", __func__, urb->status);
 
-            if(g_rwnx_plat->wait_disconnect_cb == false){
-                g_rwnx_plat->wait_disconnect_cb = true;
+            if (usb_dev->rwnx_hw && usb_dev->rwnx_hw->plat &&
+                !usb_dev->rwnx_hw->plat->wait_disconnect_cb){
+                usb_dev->rwnx_hw->plat->wait_disconnect_cb = true;
                 if(atomic_read(&aicwf_deinit_atomic) > 0){
                     atomic_set(&aicwf_deinit_atomic, 0);
                     down(&aicwf_deinit_sem);
                     AICWFDBG(LOGINFO, "%s need to wait for disconnect callback \r\n", __func__);
                 }else{
-                    g_rwnx_plat->wait_disconnect_cb = false;
+                    usb_dev->rwnx_hw->plat->wait_disconnect_cb = false;
                 }
             }
 
@@ -371,14 +372,15 @@ static void aicwf_usb_rx_complete(struct urb *urb)
 		if(urb->status < 0){
 			AICWFDBG(LOGDEBUG, "%s urb->status:%d \r\n", __func__, urb->status);
 
-			if(g_rwnx_plat->wait_disconnect_cb == false){
-				g_rwnx_plat->wait_disconnect_cb = true;
+			if (usb_dev->rwnx_hw && usb_dev->rwnx_hw->plat &&
+			    !usb_dev->rwnx_hw->plat->wait_disconnect_cb){
+				usb_dev->rwnx_hw->plat->wait_disconnect_cb = true;
 				if(atomic_read(&aicwf_deinit_atomic) > 0){
 					atomic_set(&aicwf_deinit_atomic, 0);
 					down(&aicwf_deinit_sem);
 					AICWFDBG(LOGINFO, "%s need to wait for disconnect callback \r\n", __func__);
 				}else{
-					g_rwnx_plat->wait_disconnect_cb = false;
+					usb_dev->rwnx_hw->plat->wait_disconnect_cb = false;
 				}
 			}
 
@@ -1964,7 +1966,8 @@ static void aicwf_usb_bus_stop(struct device *dev)
     if (usb_dev->state == USB_DOWN_ST)
         return;
 
-    if(g_rwnx_plat && g_rwnx_plat->wait_disconnect_cb == true){
+    if (usb_dev->rwnx_hw && usb_dev->rwnx_hw->plat &&
+        usb_dev->rwnx_hw->plat->wait_disconnect_cb){
         atomic_set(&aicwf_deinit_atomic, 1);
         up(&aicwf_deinit_sem);
     }
@@ -2521,15 +2524,17 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
             (struct aic_usb_dev *) usb_get_intfdata(intf);
     AICWFDBG(LOGINFO, "%s Enter\r\n", __func__);
 
-	if(g_rwnx_plat->wait_disconnect_cb == false){
-		atomic_set(&aicwf_deinit_atomic, 0);
-		down(&aicwf_deinit_sem);
-	}
-
     if (!usb_dev){
 		AICWFDBG(LOGERROR, "%s usb_dev is null \r\n", __func__);
         return;
     }
+
+	/* per-device plat, not g_rwnx_plat (last-probed dongle) */
+	if (usb_dev->rwnx_hw && usb_dev->rwnx_hw->plat &&
+	    !usb_dev->rwnx_hw->plat->wait_disconnect_cb) {
+		atomic_set(&aicwf_deinit_atomic, 0);
+		down(&aicwf_deinit_sem);
+	}
 
 #if 0
 	if(timer_pending(&usb_dev->rwnx_hw->p2p_alive_timer) && usb_dev->rwnx_hw->is_p2p_alive == 1){
@@ -2687,23 +2692,10 @@ void aicwf_usb_exit(void)
 		AICWFDBG(LOGERROR, "%s semaphore waiting timeout\r\n", __func__);
 	}
 
-	if(g_rwnx_plat){
-		g_rwnx_plat->wait_disconnect_cb = false;
-	}
-	
-
-
-	if(!g_rwnx_plat || !g_rwnx_plat->enabled){
-		AICWFDBG(LOGINFO, "g_rwnx_plat is not ready. waiting for 500ms\r\n");
-		mdelay(500);
-	}
-
-#if 1
-    if(g_rwnx_plat && g_rwnx_plat->enabled){
-        rwnx_platform_deinit(g_rwnx_plat->usbdev->rwnx_hw);
-    }
-#endif
-
+	/* usb_deregister() invokes disconnect for every plugged device,
+	 * which deinits and frees each device's plat in aicwf_bus_deinit.
+	 * Deiniting/kfreeing g_rwnx_plat here would only touch the
+	 * last-probed dongle and double-deinit it. */
 	up(&aicwf_deinit_sem);
 	atomic_set(&aicwf_deinit_atomic, 1);
 
@@ -2711,9 +2703,6 @@ void aicwf_usb_exit(void)
 
     usb_deregister(&aicwf_usbdrvr);
 	//mdelay(500);
-	if(g_rwnx_plat){
-    	kfree(g_rwnx_plat);
-	}
 	
 	AICWFDBG(LOGINFO, "%s exit\r\n", __func__);
 

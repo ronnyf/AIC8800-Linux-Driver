@@ -263,6 +263,18 @@ void aicwf_bus_deinit(struct device *dev)
 	tasklet_kill(&usb->xmit_tasklet);
 #endif
 
+#ifdef AICWF_USB_SUPPORT
+	/* plat is allocated per probe (usb_host.c) and never freed
+	 * elsewhere; free it here, after platform deinit, so unplug
+	 * and probe-failure paths do not leak one per device. */
+	if (usb->rwnx_hw && usb->rwnx_hw->plat) {
+		if (g_rwnx_plat == usb->rwnx_hw->plat)
+			g_rwnx_plat = NULL;
+		kfree(usb->rwnx_hw->plat);
+		usb->rwnx_hw->plat = NULL;
+	}
+#endif
+
 	AICWFDBG(LOGINFO, "%s Exit \n", __func__);
 }
 
