@@ -2126,7 +2126,7 @@ static void remove_sec_hdr_mgmt_frame(struct hw_rxhdr *hw_rxhdr,struct sk_buff *
 void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 vif_idx,
                                         struct sk_buff_head *list)
 {
-	u16 len_alligned = 0;
+	u32 len_alligned = 0;
 	u16 sublen = 0;
 	struct sk_buff *sub_skb = NULL;
     struct rwnx_vif *rwnx_vif;
