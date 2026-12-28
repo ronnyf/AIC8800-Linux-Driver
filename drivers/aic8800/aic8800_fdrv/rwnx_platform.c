@@ -2905,7 +2905,7 @@ void rwnx_plat_userconfig_parsing_8800d80x2(char *buffer, int size)
 {
     int i = 0;
     int parse_state = 0;
-    char command[100];
+    char command[64];
     char value[100];
     int char_counter = 0;
 
@@ -2946,22 +2946,22 @@ void rwnx_plat_userconfig_parsing_8800d80x2(char *buffer, int size)
         //Fill data to command and value
         if (parse_state == PRINT) {
             command[0] = 0x01;
-            value[char_counter] = buffer[i];
-            char_counter++;
+            if (char_counter < sizeof(value) - 1)
+                value[char_counter++] = buffer[i];
         } else if (parse_state == CMD) {
             if (command[0] != 0 && buffer[i] == '=') {
                 parse_state = GET_VALUE;
                 char_counter = 0;
                 continue;
             }
-            command[char_counter] = buffer[i];
-            char_counter++;
+            if (char_counter < sizeof(command) - 1)
+                command[char_counter++] = buffer[i];
         } else if (parse_state == GET_VALUE) {
             if(buffer[i] != 0x2D && (buffer[i] < 0x30 || buffer[i] > 0x39)) {
                 continue;
             }
-            value[char_counter] = buffer[i];
-            char_counter++;
+            if (char_counter < sizeof(value) - 1)
+                value[char_counter++] = buffer[i];
         }
     }
 }
@@ -3011,22 +3011,22 @@ void rwnx_plat_userconfig_parsing(char *buffer, int size)
         //Fill data to command and value
         if (parse_state == PRINT) {
             command[0] = 0x01;
-            value[char_counter] = buffer[i];
-            char_counter++;
+            if (char_counter < sizeof(value) - 1)
+                value[char_counter++] = buffer[i];
         } else if (parse_state == CMD) {
             if (command[0] != 0 && buffer[i] == '=') {
                 parse_state = GET_VALUE;
                 char_counter = 0;
                 continue;
             }
-            command[char_counter] = buffer[i];
-            char_counter++;
+            if (char_counter < sizeof(command) - 1)
+                command[char_counter++] = buffer[i];
         } else if (parse_state == GET_VALUE) {
             if(buffer[i] != 0x2D && (buffer[i] < 0x30 || buffer[i] > 0x39)) {
 		continue;
             }
-            value[char_counter] = buffer[i];
-            char_counter++;
+            if (char_counter < sizeof(value) - 1)
+                value[char_counter++] = buffer[i];
         }
     }
 }
