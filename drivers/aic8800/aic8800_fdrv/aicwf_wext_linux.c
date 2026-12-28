@@ -6,7 +6,9 @@
 #include <net/iw_handler.h>
 #include <uapi/linux/if_arp.h>
 #include <linux/vmalloc.h>
+#if __has_include(<linux/hex.h>)
 #include <linux/hex.h>
+#endif
 #include "aicwf_debug.h"
 #include "rwnx_msg_tx.h"
 #include "aicwf_wext_linux.h"
