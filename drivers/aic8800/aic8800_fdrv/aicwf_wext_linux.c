@@ -409,33 +409,28 @@ static char *aicwf_get_iwe_stream_mac_addr(struct rwnx_hw* rwnx_hw,
 }
 
 
+/* IE area of the stored frame, bounded by the copied length */
+static const u8 *aicwf_scanre_ies(struct scanu_result_wext *scan_re, uint *len)
+{
+	const size_t off = offsetof(struct ieee80211_mgmt, u.beacon.variable);
+
+	*len = scan_re->ind->length > off ? scan_re->ind->length - off : 0;
+	return (const u8 *)scan_re->payload + off;
+}
+
 static inline char *aicwf_get_iwe_stream_essid(struct rwnx_hw* rwnx_hw,
 		struct iw_request_info *info, struct scanu_result_wext *scan_re,
 		char *start, char *stop, struct iw_event *iwe)
 {
-	struct ieee80211_mgmt *mgmt = (struct ieee80211_mgmt*)scan_re->payload;
-	const u8 *ie = mgmt->u.beacon.variable;
-	u8 *ssid;
-	int ssid_len = 0;
-
-	//get ssid len form ie
-	ssid_len = ie[1];
-
-	//get ssid form ie
-	ssid = (u8*)vmalloc(sizeof(char)* (ssid_len + 1));
-	memset(ssid, 0, (ssid_len + 1));
-	memcpy(ssid, &ie[2], ssid_len);
-
-	
-	//AICWFDBG(LOGDEBUG, "%s len:%d ssid:%s\r\n", __func__, ssid_len, ssid);
+	uint ies_len;
+	const u8 *ies = aicwf_scanre_ies(scan_re, &ies_len);
+	const u8 *ie = cfg80211_find_ie(WLAN_EID_SSID, ies, ies_len);
 
 	/* Add the ESSID */
 	iwe->cmd = SIOCGIWESSID;
 	iwe->u.data.flags = 1;
-	iwe->u.data.length = min((u16)ssid_len, (u16)32);
-	start = iwe_stream_add_point(info, start, stop, iwe, ssid);
-
-	vfree(ssid);
+	iwe->u.data.length = ie ? min_t(u8, ie[1], IEEE80211_MAX_SSID_LEN) : 0;
+	start = iwe_stream_add_point(info, start, stop, iwe, ie ? (char *)ie + 2 : "");
 
 	return start;
 }
