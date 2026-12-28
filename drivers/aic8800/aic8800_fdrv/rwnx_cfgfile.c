@@ -9,6 +9,7 @@
  */
 #include <linux/firmware.h>
 #include <linux/if_ether.h>
+#include <linux/ctype.h>
 
 #include "rwnx_defs.h"
 #include "rwnx_cfgfile.h"
@@ -17,9 +18,11 @@
  *
  */
 static const char *rwnx_find_tag(const u8 *file_data, unsigned int file_size,
-                                 const char *tag_name, unsigned int tag_len)
+                                 const char *tag_name, unsigned int tag_len,
+                                 char *value, size_t value_size)
 {
     unsigned int curr, line_start = 0, line_size;
+    size_t tag_name_len = strlen(tag_name);
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -30,13 +33,20 @@ static const char *rwnx_find_tag(const u8 *file_data, unsigned int file_size,
             if (file_data[curr] == '\n')
                 break;
 
-        /* Compute the line size */
+        /* Compute the line size, ignoring trailing whitespace and CRLF */
         line_size = curr - line_start;
+        while (line_size && isspace(file_data[line_start + line_size - 1]))
+            line_size--;
 
         /* Check if this line contains the expected tag */
-        if ((line_size == (strlen(tag_name) + tag_len)) &&
-            (!strncmp(&file_data[line_start], tag_name, strlen(tag_name))))
-            return (&file_data[line_start + strlen(tag_name)]);
+        if ((line_size == (tag_name_len + tag_len)) &&
+            (!strncmp((const char *)&file_data[line_start], tag_name,
+                      tag_name_len)) &&
+            (tag_len < value_size)) {
+            memcpy(value, &file_data[line_start + tag_name_len], tag_len);
+            value[tag_len] = '\0';
+            return value;
+        }
 
         /* Move to next line */
         line_start = curr + 1;
@@ -55,7 +65,8 @@ int rwnx_parse_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
     const struct firmware *config_fw;
     u8 dflt_mac[ETH_ALEN] = { 0, 111, 111, 111, 111, 0 };
     int ret;
-    const u8 *tag_ptr;
+    const char *tag_ptr;
+    char value[32];
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -66,7 +77,8 @@ int rwnx_parse_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get MAC Address */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "MAC_ADDR=", strlen("00:00:00:00:00:00"));
+                            "MAC_ADDR=", strlen("00:00:00:00:00:00"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         u8 *addr = config->mac_addr;
         if (sscanf(tag_ptr,
@@ -93,7 +105,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 {
     const struct firmware *config_fw;
     int ret;
-    const u8 *tag_ptr;
+    const char *tag_ptr;
+    char value[32];
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -104,7 +117,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Trident path mapping */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "TRD_PATH_MAPPING=", strlen("00"));
+                            "TRD_PATH_MAPPING=", strlen("00"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         u8 val;
         if (sscanf(tag_ptr, "%hhx", &val) == 1)
@@ -118,7 +132,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get DC offset compensation */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "TX_DC_OFF_COMP=", strlen("00000000"));
+                            "TX_DC_OFF_COMP=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->trd.tx_dc_off_comp) != 1)
             config->trd.tx_dc_off_comp = 0;
@@ -129,7 +144,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst TX IQ compensation value for path0 on 2.4GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_TX_IQ_COMP_2_4G_PATH_0=", strlen("00000000"));
+                            "KARST_TX_IQ_COMP_2_4G_PATH_0=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.tx_iq_comp_2_4G[0]) != 1)
             config->karst.tx_iq_comp_2_4G[0] = 0x01000000;
@@ -140,7 +156,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst TX IQ compensation value for path1 on 2.4GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_TX_IQ_COMP_2_4G_PATH_1=", strlen("00000000"));
+                            "KARST_TX_IQ_COMP_2_4G_PATH_1=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.tx_iq_comp_2_4G[1]) != 1)
             config->karst.tx_iq_comp_2_4G[1] = 0x01000000;
@@ -151,7 +168,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst RX IQ compensation value for path0 on 2.4GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_RX_IQ_COMP_2_4G_PATH_0=", strlen("00000000"));
+                            "KARST_RX_IQ_COMP_2_4G_PATH_0=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.rx_iq_comp_2_4G[0]) != 1)
             config->karst.rx_iq_comp_2_4G[0] = 0x01000000;
@@ -162,7 +180,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst RX IQ compensation value for path1 on 2.4GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_RX_IQ_COMP_2_4G_PATH_1=", strlen("00000000"));
+                            "KARST_RX_IQ_COMP_2_4G_PATH_1=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.rx_iq_comp_2_4G[1]) != 1)
             config->karst.rx_iq_comp_2_4G[1] = 0x01000000;
@@ -173,7 +192,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst TX IQ compensation value for path0 on 5GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_TX_IQ_COMP_5G_PATH_0=", strlen("00000000"));
+                            "KARST_TX_IQ_COMP_5G_PATH_0=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.tx_iq_comp_5G[0]) != 1)
             config->karst.tx_iq_comp_5G[0] = 0x01000000;
@@ -184,7 +204,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst TX IQ compensation value for path1 on 5GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_TX_IQ_COMP_5G_PATH_1=", strlen("00000000"));
+                            "KARST_TX_IQ_COMP_5G_PATH_1=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.tx_iq_comp_5G[1]) != 1)
             config->karst.tx_iq_comp_5G[1] = 0x01000000;
@@ -195,7 +216,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst RX IQ compensation value for path0 on 5GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_RX_IQ_COMP_5G_PATH_0=", strlen("00000000"));
+                            "KARST_RX_IQ_COMP_5G_PATH_0=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.rx_iq_comp_5G[0]) != 1)
             config->karst.rx_iq_comp_5G[0] = 0x01000000;
@@ -206,7 +228,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst RX IQ compensation value for path1 on 5GHz */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_RX_IQ_COMP_5G_PATH_1=", strlen("00000000"));
+                            "KARST_RX_IQ_COMP_5G_PATH_1=", strlen("00000000"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         if (sscanf(tag_ptr, "%08x", &config->karst.rx_iq_comp_5G[1]) != 1)
             config->karst.rx_iq_comp_5G[1] = 0x01000000;
@@ -217,7 +240,8 @@ int rwnx_parse_phy_configfile(struct rwnx_hw *rwnx_hw, const char *filename,
 
     /* Get Karst default path */
     tag_ptr = rwnx_find_tag(config_fw->data, config_fw->size,
-                            "KARST_DEFAULT_PATH=", strlen("00"));
+                            "KARST_DEFAULT_PATH=", strlen("00"),
+                            value, sizeof(value));
     if (tag_ptr != NULL) {
         u8 val;
         if (sscanf(tag_ptr, "%hhx", &val) == 1)
