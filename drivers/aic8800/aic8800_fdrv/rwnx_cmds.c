@@ -77,6 +77,17 @@ static void cmd_mgr_unlink(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
         rwnx_wakeup_unlock(rwnx_hw->ws_tx);
 }
 
+/* caller holds cmd_mgr->lock; cmd stays linked */
+static void cmd_mgr_timeout(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
+{
+    lockdep_assert_held(&cmd_mgr->lock);
+    cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
+    if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
+        cmd->result = -ETIMEDOUT;
+        cmd_complete(cmd_mgr, cmd);
+    }
+}
+
 int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
     bool defer_push = false;
@@ -281,11 +292,7 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
             cmd_dump(cmd);
             spin_lock_bh(&cmd_mgr->lock);
 
-            cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-            if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-                cmd->result = -ETIMEDOUT;
-                cmd_complete(cmd_mgr, cmd);
-            }
+            cmd_mgr_timeout(cmd_mgr, cmd);
             cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
 			ret = -ETIMEDOUT;
             spin_unlock_bh(&cmd_mgr->lock);
@@ -400,11 +407,7 @@ void cmd_mgr_task_process(struct work_struct *work)
                 AICWFDBG(LOGERROR, "%s cmd timed-out cmd_mgr->queue_sz:%d\n", __func__, cmd_mgr->queue_sz);
                 cmd_dump(next);
                 //AIDEN  workaround
-                cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-                if (!(next->flags & RWNX_CMD_FLAG_DONE)) {
-                    next->result = -ETIMEDOUT;
-                    cmd_complete(cmd_mgr, next);
-                }
+                cmd_mgr_timeout(cmd_mgr, next);
             }
             cmd_mgr_unlink(cmd_mgr, next, usbdev->rwnx_hw);
             spin_unlock_bh(&cmd_mgr->lock);

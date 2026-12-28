@@ -685,6 +685,28 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 
 
 
+/* ie: element inside the bounded IE area, so ie[1] + 2 is in range */
+static char *aicwf_add_sec_ie(struct iw_request_info *info, char *start,
+		char *stop, struct iw_event *iwe, const char *tag, const u8 *ie)
+{
+	char pbuf[AICWF_WEXT_IE_HEX_BUFSZ];
+	int ie_len = ie[1] + 2;
+	char *p = pbuf + sprintf(pbuf, "%s", tag);
+
+	p = bin2hex(p, ie, ie_len);
+	*p = '\0';
+
+	memset(iwe, 0, sizeof(*iwe));
+	iwe->cmd = IWEVCUSTOM;
+	iwe->u.data.length = p - pbuf;
+	start = iwe_stream_add_point(info, start, stop, iwe, pbuf);
+
+	memset(iwe, 0, sizeof(*iwe));
+	iwe->cmd = IWEVGENIE;
+	iwe->u.data.length = ie_len;
+	return iwe_stream_add_point(info, start, stop, iwe, (char *)ie);
+}
+
 static inline char *aicwf_get_iwe_stream_wpa_wpa2(struct rwnx_hw* rwnx_hw,
 		struct iw_request_info *info, struct scanu_result_wext *scan_re,
 		char *start, char *stop, struct iw_event *iwe)
@@ -692,52 +714,15 @@ static inline char *aicwf_get_iwe_stream_wpa_wpa2(struct rwnx_hw* rwnx_hw,
 	uint ies_len;
 	const u8 *ies = aicwf_scanre_ies(scan_re, &ies_len);
 	const u8 *ie;
-	char pbuf[AICWF_WEXT_IE_HEX_BUFSZ];
-	char *p;
-	int ie_len;
 
-	/* WPA (vendor IE) and RSN are looked up directly in the bounded
-	 * IE area; cfg80211_find_*() rejects elements that overrun it,
-	 * so ie[1] + 2 is always within the copied frame. Each
-	 * wpa_ie=/rsn_ie= string is built fresh from pbuf[0]. */
 	ie = cfg80211_find_vendor_ie(WLAN_OUI_MICROSOFT,
 				     WLAN_OUI_TYPE_MICROSOFT_WPA, ies, ies_len);
-	if (ie) {
-		ie_len = ie[1] + 2;
-		p = pbuf;
-		p += sprintf(p, "wpa_ie=");
-		p = bin2hex(p, ie, ie_len);
-		*p = '\0';
-
-		memset(iwe, 0, sizeof(*iwe));
-		iwe->cmd = IWEVCUSTOM;
-		iwe->u.data.length = p - pbuf;
-		start = iwe_stream_add_point(info, start, stop, iwe, pbuf);
-
-		memset(iwe, 0, sizeof(*iwe));
-		iwe->cmd = IWEVGENIE;
-		iwe->u.data.length = ie_len;
-		start = iwe_stream_add_point(info, start, stop, iwe, (char *)ie);
-	}
+	if (ie)
+		start = aicwf_add_sec_ie(info, start, stop, iwe, "wpa_ie=", ie);
 
 	ie = cfg80211_find_ie(WLAN_EID_RSN, ies, ies_len);
-	if (ie) {
-		ie_len = ie[1] + 2;
-		p = pbuf;
-		p += sprintf(p, "rsn_ie=");
-		p = bin2hex(p, ie, ie_len);
-		*p = '\0';
-
-		memset(iwe, 0, sizeof(*iwe));
-		iwe->cmd = IWEVCUSTOM;
-		iwe->u.data.length = p - pbuf;
-		start = iwe_stream_add_point(info, start, stop, iwe, pbuf);
-
-		memset(iwe, 0, sizeof(*iwe));
-		iwe->cmd = IWEVGENIE;
-		iwe->u.data.length = ie_len;
-		start = iwe_stream_add_point(info, start, stop, iwe, (char *)ie);
-	}
+	if (ie)
+		start = aicwf_add_sec_ie(info, start, stop, iwe, "rsn_ie=", ie);
 	return start;
 }
 
@@ -1110,11 +1095,7 @@ void aicwf_wext_scanre_drain(struct rwnx_hw *rwnx_hw)
 		list_del(&scan_re->scanu_re_list);
 		/* ref from cfg80211_inform_bss() */
 		if (scan_re->bss) {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 9, 0)
-			cfg80211_put_bss(scan_re->bss);
-#else
 			cfg80211_put_bss(rwnx_hw->wiphy, scan_re->bss);
-#endif
 		}
 		aicwf_wext_scanre_free(scan_re);
 	}

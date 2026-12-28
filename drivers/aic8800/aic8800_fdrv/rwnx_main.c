@@ -5050,6 +5050,8 @@ static int rwnx_cfg80211_channel_switch(struct wiphy *wiphy,
         rwnx_del_csa(vif);
         goto end;
     }
+    /* only bcn_after's head/tail are kept; the assembled frame is unused */
+    kfree(buf);
 
     vif->ap.csa = csa;
     csa->vif = vif;
