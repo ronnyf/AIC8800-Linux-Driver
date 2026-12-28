@@ -6,6 +6,7 @@
 #include <net/iw_handler.h>
 #include <uapi/linux/if_arp.h>
 #include <linux/vmalloc.h>
+#include <linux/hex.h>
 #include "aicwf_debug.h"
 #include "rwnx_msg_tx.h"
 #include "aicwf_wext_linux.h"
@@ -32,7 +33,9 @@
 	#define IW_QUAL_NOISE_UPDATED  0x4
 #endif
 
-#define MAX_WPA_IE_LEN (256)
+/* Tag ("wpa_ie="/"rsn_ie=", 7) + hex of the largest IE (2 + 255)
+ * + NUL, for the wpa_ie=/rsn_ie= custom events. */
+#define AICWF_WEXT_IE_HEX_BUFSZ (8 + 2 * 257)
 
 
 /*				20/40/80,	ShortGI,	MCS Rate  */
@@ -441,35 +444,27 @@ static inline char *aicwf_get_iwe_stream_protocol(struct rwnx_hw* rwnx_hw,
 		struct iw_request_info *info, struct scanu_result_wext *scan_re,
 		char *start, char *stop, struct iw_event *iwe)
 {
-	u16 ht_cap = false; 
+	u16 ht_cap = false;
 	u16 vht_cap = false;
 	u16 he_cap = false;
-	struct ieee80211_mgmt *mgmt = (struct ieee80211_mgmt*)scan_re->payload;
-	u8 *payload = mgmt->u.beacon.variable;
+	uint ies_len;
+	const u8 *ies = aicwf_scanre_ies(scan_re, &ies_len);
 	const u8 *ie_content;
 
 	/* parsing HT_CAP_IE	 */
-	ie_content = NULL;
-	ie_content = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, payload, scan_re->ind->length);
-	if (ie_content != NULL){
+	ie_content = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, ies, ies_len);
+	if (ie_content != NULL)
 		ht_cap = true;
-	}
 
 	/* parsing VHT_CAP_IE	 */
-	ie_content = NULL;
-	ie_content = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, payload, scan_re->ind->length);
-	if (ie_content != NULL){
+	ie_content = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, ies, ies_len);
+	if (ie_content != NULL)
 		vht_cap = true;
-	}
-	
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)|| defined(CONFIG_HE_FOR_OLD_KERNEL)
-	/* parsing HE_CAP_IE	 */
-	ie_content = NULL;
-	ie_content = cfg80211_find_ie(WLAN_EID_EXTENSION, payload, scan_re->ind->length);
-	if (ie_content != NULL && ie_content[2] == WLAN_EID_EXT_HE_CAPABILITY){
+
+	/* parsing HE_CAP_IE (any Extension element, not just the first) */
+	ie_content = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, ies, ies_len);
+	if (ie_content != NULL)
 		he_cap = true;
-	}
-#endif
 
 	/* Add the protocol name */
 	iwe->cmd = SIOCGIWNAME;
@@ -559,31 +554,19 @@ static inline char *aicwf_get_iwe_stream_encryption(struct rwnx_hw* rwnx_hw,
 		struct iw_request_info *info, struct scanu_result_wext *scan_re,
 		char *start, char *stop, struct iw_event *iwe)
 {
-	struct ieee80211_mgmt *mgmt = (struct ieee80211_mgmt*)scan_re->payload;
-	const u8 *ie = mgmt->u.beacon.variable;
 	u16 cap = scan_re->bss->capability;
-	u8 *ssid;
-	int ssid_len = 0;
 
-	//get ssid len form ie
-	ssid_len = ie[1];
-
-	//get ssid form ie
-	ssid = (u8*)vmalloc(sizeof(char)* (ssid_len + 1));
-	memset(ssid, 0, (ssid_len + 1));
-	memcpy(ssid, &ie[2], ssid_len);
-
-	
-	/* Add encryption capability */
+	/* Add encryption capability. Data length is 0, so there is no
+	 * key material to stream (the old code copied the first IE,
+	 * assumed to be the SSID, here instead). */
 	iwe->cmd = SIOCGIWENCODE;
 	if (cap & WLAN_CAPABILITY_PRIVACY)
 		iwe->u.data.flags = IW_ENCODE_ENABLED | IW_ENCODE_NOKEY;
 	else
 		iwe->u.data.flags = IW_ENCODE_DISABLED;
 	iwe->u.data.length = 0;
-	start = iwe_stream_add_point(info, start, stop, iwe, ssid);
-	vfree(ssid);
-	
+	start = iwe_stream_add_point(info, start, stop, iwe, "");
+
 	return start;
 
 }
@@ -592,22 +575,22 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 		struct iw_request_info *info, struct scanu_result_wext *scan_re,
 		char *start, char *stop, struct iw_event *iwe)
 {
-	struct ieee80211_mgmt *mgmt = (struct ieee80211_mgmt*)scan_re->payload;
-	u8 *payload = mgmt->u.beacon.variable;
+	uint ies_len;
+	const u8 *ies = aicwf_scanre_ies(scan_re, &ies_len);
 	const u8 *ie_content;
-	
+
 	u16 mcs_rate = 0;
 	u8 bw_40MHz = 0;
 	u8 short_GI = 0;
 	u16 max_rate = 0;
 	u8 bw_160MHz = 0;
-	
+
 	u16 ht_cap = false;
 	struct ieee80211_ht_cap *ht_capie;
-	
+
 	u16 vht_cap = false;
 	u8 tx_mcs_map[2];
-	u8 tx_mcs_index = 0;
+	int tx_mcs_index = 0;
 	u16 vht_data_rate = 0;
 
 	u16 he_cap = false;
@@ -615,9 +598,8 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 	u8 he_bw = 0;
 
 	/* parsing HT_CAP_IE	 */
-	ie_content = NULL;
-	ie_content = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, payload, scan_re->ind->length);
-	if (ie_content != NULL){
+	ie_content = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, ies, ies_len);
+	if (ie_content != NULL && ie_content[1] >= sizeof(struct ieee80211_ht_cap)) {
 		ht_cap = true;
 		ht_capie = (struct ieee80211_ht_cap *)(ie_content + 2);
 		bw_40MHz = (ht_capie->cap_info & NL80211_CHAN_WIDTH_40) ? 1 : 0;
@@ -625,39 +607,34 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 		memcpy(&mcs_rate, ht_capie->mcs.rx_mask, 2);
 	}
 
-
-
 	/* parsing VHT_CAP_IE	 */
-	ie_content = NULL;
-	ie_content = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, payload, scan_re->ind->length);
-	if (ie_content != NULL){
-		
+	ie_content = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, ies, ies_len);
+	if (ie_content != NULL && ie_content[1] >= sizeof(struct ieee80211_vht_cap)) {
 		vht_cap = true;
 		bw_160MHz = ((*(u8*)(ie_content + 2)) >> 2) & ((u8)(0xFF >> (8 - (2))));
-		if (bw_160MHz){
+		if (bw_160MHz) {
 			short_GI = ((*(u8*)(ie_content + 2)) >> 6) & ((u8)(0xFF >> (8 - (1))));
-		}else{
+		} else {
 			short_GI = ((*(u8*)(ie_content + 2)) >> 5) & ((u8)(0xFF >> (8 - (1))));
 		}
 
-		memcpy(tx_mcs_map, ((ie_content + 2)+8), 2);
+		memcpy(tx_mcs_map, ((ie_content + 2) + 8), 2);
 
 		tx_mcs_index = (tx_mcs_map[0] & 0x0F) - 1;
-		if(ieee80211_frequency_to_channel(scan_re->ind->center_freq) > 14){
-			vht_data_rate = VHT_MCS_DATA_RATE[2][short_GI][tx_mcs_index];
-		}else{
-			vht_data_rate = VHT_MCS_DATA_RATE[1][short_GI][tx_mcs_index];
+		if (tx_mcs_index >= 0 &&
+		    tx_mcs_index < (int)ARRAY_SIZE(VHT_MCS_DATA_RATE[0][0])) {
+			if (ieee80211_frequency_to_channel(scan_re->ind->center_freq) > 14)
+				vht_data_rate = VHT_MCS_DATA_RATE[2][short_GI][tx_mcs_index];
+			else
+				vht_data_rate = VHT_MCS_DATA_RATE[1][short_GI][tx_mcs_index];
 		}
 		//TO DO:
 		//need to counter antenna number for AC
 	}
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)|| defined(CONFIG_HE_FOR_OLD_KERNEL)
-	/* parsing HE_CAP_IE	 */
-	ie_content = NULL;
-	/*0xFF+len+WLAN_EID_EXTENSION+playload */
-	ie_content = cfg80211_find_ie(WLAN_EID_EXTENSION, payload, scan_re->ind->length);
-	if (ie_content != NULL && ie_content[2] == WLAN_EID_EXT_HE_CAPABILITY){
+	/* parsing HE_CAP_IE (any Extension element, not just the first) */
+	ie_content = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, ies, ies_len);
+	if (ie_content != NULL && ie_content[1] >= 7) {
 		he_cap = true;
 		he_ch_width_set = ie_content[8];
 		if(he_ch_width_set & IEEE80211_HE_CH_BW_SET_160_80P80){
@@ -674,7 +651,6 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 		//TO DO:
 		//need to counter antenna number for AX
 	}
-#endif
 
 	if(he_cap == true){
 		if(he_bw == NL80211_CHAN_WIDTH_20){
@@ -709,134 +685,60 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 
 
 
-static int aic_get_sec_ie(u8 *in_ie, uint in_len, u8 *rsn_ie, u16 *rsn_len, u8 *wpa_ie, u16 *wpa_len)
-{
-
-	u8 authmode;
-	u8 sec_idx;
-	u8 wpa_oui[4] = {0x00, 0x50, 0xf2, 0x01};
-	uint cnt = 0;
-
-	/* Search required WPA or WPA2 IE and copy to sec_ie[ ] */
-
-	cnt = 0;
-
-	sec_idx = 0;
-
-	while (cnt < in_len) {
-		authmode = in_ie[cnt];
-
-		if ((authmode == 0xdd/*_WPA_IE_ID_*/) && (memcmp(&in_ie[cnt + 2], &wpa_oui[0], 4) == 0)) {
-			if (wpa_ie)
-				memcpy(wpa_ie, &in_ie[cnt], in_ie[cnt + 1] + 2);
-
-			*wpa_len = in_ie[cnt + 1] + 2;
-			cnt += in_ie[cnt + 1] + 2; /* get next */
-		} else {
-			if (authmode == 0x30/*_WPA2_IE_ID_*/) {
-				if (rsn_ie)
-					memcpy(rsn_ie, &in_ie[cnt], in_ie[cnt + 1] + 2);
-
-				*rsn_len = in_ie[cnt + 1] + 2;
-				cnt += in_ie[cnt + 1] + 2; /* get next */
-			} else {
-				cnt += in_ie[cnt + 1] + 2; /* get next */
-			}
-		}
-
-	}
-
-
-	return *rsn_len + *wpa_len;
-
-}
-
-
 static inline char *aicwf_get_iwe_stream_wpa_wpa2(struct rwnx_hw* rwnx_hw,
 		struct iw_request_info *info, struct scanu_result_wext *scan_re,
 		char *start, char *stop, struct iw_event *iwe)
 {
-	struct ieee80211_mgmt *mgmt = (struct ieee80211_mgmt*)scan_re->payload;
-	u8 *payload = mgmt->u.beacon.variable;
-	int buf_size = MAX_WPA_IE_LEN * 2;
-	u8 *pbuf;
+	uint ies_len;
+	const u8 *ies = aicwf_scanre_ies(scan_re, &ies_len);
+	const u8 *ie;
+	char pbuf[AICWF_WEXT_IE_HEX_BUFSZ];
+	char *p;
+	int ie_len;
 
-	u8 wpa_ie[255] = {0}, rsn_ie[255] = {0};
-	u16 i, wpa_len = 0, rsn_len = 0;
-	u8 *p;
-	int out_len = 0;
-
-	pbuf = (u8*)vmalloc(sizeof(u8) * buf_size);
-
-	if (pbuf) {
+	/* WPA (vendor IE) and RSN are looked up directly in the bounded
+	 * IE area; cfg80211_find_*() rejects elements that overrun it,
+	 * so ie[1] + 2 is always within the copied frame. Each
+	 * wpa_ie=/rsn_ie= string is built fresh from pbuf[0]. */
+	ie = cfg80211_find_vendor_ie(WLAN_OUI_MICROSOFT,
+				     WLAN_OUI_TYPE_MICROSOFT_WPA, ies, ies_len);
+	if (ie) {
+		ie_len = ie[1] + 2;
 		p = pbuf;
+		p += sprintf(p, "wpa_ie=");
+		p = bin2hex(p, ie, ie_len);
+		*p = '\0';
 
-		/* parsing WPA/WPA2 IE */
-			out_len = aic_get_sec_ie(payload , scan_re->ind->length, rsn_ie, &rsn_len, wpa_ie, &wpa_len);
+		memset(iwe, 0, sizeof(*iwe));
+		iwe->cmd = IWEVCUSTOM;
+		iwe->u.data.length = p - pbuf;
+		start = iwe_stream_add_point(info, start, stop, iwe, pbuf);
 
-			if (wpa_len > 0) {
+		memset(iwe, 0, sizeof(*iwe));
+		iwe->cmd = IWEVGENIE;
+		iwe->u.data.length = ie_len;
+		start = iwe_stream_add_point(info, start, stop, iwe, (char *)ie);
+	}
 
-				memset(pbuf, 0, buf_size);
-				p += sprintf(p, "wpa_ie=");
-				for (i = 0; i < wpa_len; i++)
-					p += sprintf(p, "%02x", wpa_ie[i]);
+	ie = cfg80211_find_ie(WLAN_EID_RSN, ies, ies_len);
+	if (ie) {
+		ie_len = ie[1] + 2;
+		p = pbuf;
+		p += sprintf(p, "rsn_ie=");
+		p = bin2hex(p, ie, ie_len);
+		*p = '\0';
 
-				if (wpa_len > 100) {
-					AICWFDBG(LOGINFO, "-----------------Len %d----------------\n", wpa_len);
-					for (i = 0; i < wpa_len; i++)
-						AICWFDBG(LOGINFO, "%02x ", wpa_ie[i]);
-					AICWFDBG(LOGINFO, "\n");
-					AICWFDBG(LOGINFO, "-----------------Len %d----------------\n", wpa_len);
-				}
+		memset(iwe, 0, sizeof(*iwe));
+		iwe->cmd = IWEVCUSTOM;
+		iwe->u.data.length = p - pbuf;
+		start = iwe_stream_add_point(info, start, stop, iwe, pbuf);
 
-				memset(iwe, 0, sizeof(*iwe));
-				iwe->cmd = IWEVCUSTOM;
-				iwe->u.data.length = strlen(pbuf);
-				start = iwe_stream_add_point(info, start, stop, iwe, pbuf);
-
-				memset(iwe, 0, sizeof(*iwe));
-				iwe->cmd = IWEVGENIE;
-				iwe->u.data.length = wpa_len;
-				start = iwe_stream_add_point(info, start, stop, iwe, wpa_ie);
-			}
-			if (rsn_len > 0) {
-
-				memset(pbuf, 0, buf_size);
-				p += sprintf(p, "rsn_ie=");
-				for (i = 0; i < rsn_len; i++)
-					p += sprintf(p, "%02x", rsn_ie[i]);
-				memset(iwe, 0, sizeof(*iwe));
-				iwe->cmd = IWEVCUSTOM;
-				iwe->u.data.length = strlen(pbuf);
-				start = iwe_stream_add_point(info, start, stop, iwe, pbuf);
-
-				memset(iwe, 0, sizeof(*iwe));
-				iwe->cmd = IWEVGENIE;
-				iwe->u.data.length = rsn_len;
-				start = iwe_stream_add_point(info, start, stop, iwe, rsn_ie);
-			}
-
-		vfree(pbuf);
+		memset(iwe, 0, sizeof(*iwe));
+		iwe->cmd = IWEVGENIE;
+		iwe->u.data.length = ie_len;
+		start = iwe_stream_add_point(info, start, stop, iwe, (char *)ie);
 	}
 	return start;
-}
-
-
-static u8 aicwf_get_is_wps_ie(u8 *ie_ptr, uint *wps_ielen)
-{
-	u8 match = false;
-	u8 eid, wps_oui[4] = {0x0, 0x50, 0xf2, 0x04};
-
-	if (ie_ptr == NULL)
-		return match;
-
-	eid = ie_ptr[0];
-
-	if ((eid == 0xdd/*_WPA_IE_ID_*/) && (memcmp(&ie_ptr[2], wps_oui, 4) == 0)) {
-		*wps_ielen = ie_ptr[1] + 2;
-		match = true;
-	}
-	return match;
 }
 
 
@@ -844,26 +746,18 @@ static inline char *aicwf_get_iwe_stream_wps(struct rwnx_hw* rwnx_hw,
 		struct iw_request_info *info, struct scanu_result_wext *scan_re,
 		char *start, char *stop, struct iw_event *iwe)
 {
+	uint ies_len;
+	const u8 *ies = aicwf_scanre_ies(scan_re, &ies_len);
+	const struct element *elem;
+	static const u8 wps_oui[4] = {0x00, 0x50, 0xf2, 0x04};
 
-	struct ieee80211_mgmt *mgmt = (struct ieee80211_mgmt*)scan_re->payload;
-	u8 *payload = mgmt->u.beacon.variable;
-
-	/* parsing WPS IE */
-	uint cnt = 0, total_ielen;
-	u8 *wpsie_ptr = NULL;
-	uint wps_ielen = 0;
-	u8 *ie_ptr = payload;
-	
-	total_ielen = scan_re->ind->length;
-	
-	while (cnt < total_ielen) {
-		if (aicwf_get_is_wps_ie(&ie_ptr[cnt], &wps_ielen) && (wps_ielen > 2)) {
-			wpsie_ptr = &ie_ptr[cnt];
+	for_each_element_id(elem, WLAN_EID_VENDOR_SPECIFIC, ies, ies_len) {
+		if (elem->datalen >= 4 && !memcmp(elem->data, wps_oui, 4)) {
 			iwe->cmd = IWEVGENIE;
-			iwe->u.data.length = (u16)wps_ielen;
-			start = iwe_stream_add_point(info, start, stop, iwe, wpsie_ptr);
+			iwe->u.data.length = (u16)(elem->datalen + 2);
+			start = iwe_stream_add_point(info, start, stop, iwe,
+						     (char *)elem);
 		}
-		cnt += ie_ptr[cnt + 1] + 2; /* goto next */
 	}
 	return start;
 }
@@ -1203,9 +1097,9 @@ struct iw_handler_def aic_handlers_def = {
 
 void aicwf_wext_scanre_free(struct scanu_result_wext *scan_re)
 {
-	vfree(scan_re->payload);
-	vfree(scan_re->ind);
-	vfree(scan_re);
+	kfree(scan_re->payload);
+	kfree(scan_re->ind);
+	kfree(scan_re);
 }
 
 void aicwf_wext_scanre_drain(struct rwnx_hw *rwnx_hw)

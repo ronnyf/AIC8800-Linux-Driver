@@ -776,19 +776,20 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 				goto putbss;
 			}
 		}
-			scan_re_wext = vzalloc(sizeof(*scan_re_wext));
+			scan_re_wext = kzalloc(sizeof(*scan_re_wext), GFP_ATOMIC);
 			if (!scan_re_wext)
 				goto putbss;
-			scan_re_wext->ind = vmalloc(sizeof(struct scanu_result_ind));
-			scan_re_wext->payload = vmalloc(sizeof(u32_l) * ind->length);
+			/* Exactly ind->length bytes: the old 4x oversize only
+			 * hid parsers reading past the copied frame. */
+			scan_re_wext->ind = kmemdup(ind, sizeof(struct scanu_result_ind),
+						    GFP_ATOMIC);
+			scan_re_wext->payload = kmemdup(ind->payload, ind->length,
+							GFP_ATOMIC);
 			if (!scan_re_wext->ind || !scan_re_wext->payload) {
-				AICWFDBG(LOGERROR, "%s: vmalloc failed for wext scan result\n", __func__);
+				AICWFDBG(LOGERROR, "%s: kmemdup failed for wext scan result\n", __func__);
 				aicwf_wext_scanre_free(scan_re_wext);
 				goto putbss;
 			}
-
-			memcpy(scan_re_wext->ind, ind, sizeof(struct scanu_result_ind));
-			memcpy(scan_re_wext->payload, ind->payload, ind->length);
 	
 			scan_re_wext->bss = bss;
 
