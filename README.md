@@ -59,6 +59,8 @@ sudo modprobe aic8800_fdrv
 ip link
 ```
 
+No Linux host handy? Compile-check in Docker instead: [docs/docker-build.md](docs/docker-build.md).
+
 ## Firmware for other chips
 
 Only AIC8800D80 firmware is shipped. Base AIC8800, DC/DW and D80X2 need theirs in `/lib/firmware/aic8800/`, `aic8800DC/` or `aic8800D80X2/` (not included: redistribution terms unclear). Base chip files: [armbian/firmware](https://github.com/armbian/firmware/tree/master/aic8800/USB/aic8800). Missing files show as `fmacfw.bin file failed to open` or `wrong size of firmware file` in `dmesg`.
