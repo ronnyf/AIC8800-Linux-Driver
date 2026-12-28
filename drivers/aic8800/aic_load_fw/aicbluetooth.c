@@ -1192,8 +1192,11 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 
 	while (p - rawdata < size) {
 		//printk("size = %d  p - rawdata = %d \r\n", size, p - rawdata);
-		new = (struct aicbt_patch_table *)vmalloc(sizeof(struct aicbt_patch_table));
-		memset(new, 0, sizeof(struct aicbt_patch_table));
+		new = vzalloc(sizeof(struct aicbt_patch_table));
+		if (!new) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		if (head == NULL) {
 			head = new;
 			cur  = new;
@@ -1202,8 +1205,11 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 			cur = cur->next;
 		}
 
-		cur->name = (char *)vmalloc(sizeof(char) * 16);
-		memset(cur->name, 0, sizeof(char) * 16);
+		cur->name = vzalloc(16);
+		if (!cur->name) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		memcpy(cur->name, p, 16);
 		p += 16;
 
@@ -1216,8 +1222,11 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 		if((cur->type )  >= 1000 || cur->len == 0) {//Temp Workaround
 			cur->len = 0;
 		}else{
-			cur->data = (uint32_t *)vmalloc(sizeof(uint8_t) * cur->len * 8);
-			memset(cur->data, 0, sizeof(uint8_t) * cur->len * 8);
+			cur->data = vzalloc(cur->len * 8);
+			if (!cur->data) {
+				ret = -ENOMEM;
+				goto err;
+			}
 			memcpy(cur->data, p, cur->len * 8);
 			p += cur->len * 8;
 		}
@@ -1546,8 +1555,11 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 
 	while (p - rawdata < size) {
 		//printk("size = %d  p - rawdata = %d \r\n", size, p - rawdata);
-		new = (struct aicbt_patch_table *)vmalloc(sizeof(struct aicbt_patch_table));
-		memset(new, 0, sizeof(struct aicbt_patch_table));
+		new = vzalloc(sizeof(struct aicbt_patch_table));
+		if (!new) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		if (head == NULL) {
 			head = new;
 			cur  = new;
@@ -1556,8 +1568,11 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 			cur = cur->next;
 		}
 
-		cur->name = (char *)vmalloc(sizeof(char) * 16);
-		memset(cur->name, 0, sizeof(char) * 16);
+		cur->name = vzalloc(16);
+		if (!cur->name) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		memcpy(cur->name, p, 16);
 		p += 16;
 
@@ -1570,8 +1585,11 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 		if((cur->type )  >= 1000 || cur->len == 0) {//Temp Workaround
 			cur->len = 0;
 		}else{
-			cur->data = (uint32_t *)vmalloc(sizeof(uint8_t) * cur->len * 8);
-			memset(cur->data, 0, sizeof(uint8_t) * cur->len * 8);
+			cur->data = vzalloc(cur->len * 8);
+			if (!cur->data) {
+				ret = -ENOMEM;
+				goto err;
+			}
 			memcpy(cur->data, p, cur->len * 8);
 			p += cur->len * 8;
 		}
@@ -1583,8 +1601,7 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 
 	return ret;
 err:
-	//aicbt_patch_table_free(&head);
-
+	aicbt_patch_table_free(head);
 	if (rawdata){
 		vfree(rawdata);
 	}
