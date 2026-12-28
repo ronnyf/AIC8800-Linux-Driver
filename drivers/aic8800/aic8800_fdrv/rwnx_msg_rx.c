@@ -759,6 +759,9 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 #endif
 
 #ifdef CONFIG_USE_WIRELESS_EXT
+		/* only SIOCGIWSCAN drains this list; nl80211 scans would grow it forever */
+		if (!rwnx_hw->wext_scan)
+			goto putbss;
 		if (!bss) {
 			AICWFDBG(LOGERROR, "%s: Invalid BSS structure\n", __func__);
 			goto putbss;
@@ -773,15 +776,20 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 				goto putbss;
 			}
 		}
-			scan_re_wext = (struct scanu_result_wext *)vmalloc(sizeof(struct scanu_result_wext));
-			scan_re_wext->ind = (struct scanu_result_ind *)vmalloc(sizeof(struct scanu_result_ind));
-			scan_re_wext->payload = (u32_l *)vmalloc(sizeof(u32_l) * ind->length);
-
-			memset(scan_re_wext->ind, 0, sizeof(struct scanu_result_ind));
-			memset(scan_re_wext->payload, 0, ind->length);
-			
-			memcpy(scan_re_wext->ind, ind, sizeof(struct scanu_result_ind));
-			memcpy(scan_re_wext->payload, ind->payload, ind->length);
+			scan_re_wext = kzalloc(sizeof(*scan_re_wext), GFP_ATOMIC);
+			if (!scan_re_wext)
+				goto putbss;
+			/* Exactly ind->length bytes: the old 4x oversize only
+			 * hid parsers reading past the copied frame. */
+			scan_re_wext->ind = kmemdup(ind, sizeof(struct scanu_result_ind),
+						    GFP_ATOMIC);
+			scan_re_wext->payload = kmemdup(ind->payload, ind->length,
+							GFP_ATOMIC);
+			if (!scan_re_wext->ind || !scan_re_wext->payload) {
+				AICWFDBG(LOGERROR, "%s: kmemdup failed for wext scan result\n", __func__);
+				aicwf_wext_scanre_free(scan_re_wext);
+				goto putbss;
+			}
 	
 			scan_re_wext->bss = bss;
 

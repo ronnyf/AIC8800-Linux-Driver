@@ -650,7 +650,11 @@ static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *dev
 	}
 
 	buffer = vmalloc(size);
-	memset(buffer, 0, size);
+	if (!buffer) {
+		AICWFDBG(LOGERROR, "%s: vmalloc(%d) failed\n", __func__, size);
+		release_firmware(fw);
+		return -1;
+	}
 	memcpy(buffer, dst, size);
 
 	*fw_buf = buffer;

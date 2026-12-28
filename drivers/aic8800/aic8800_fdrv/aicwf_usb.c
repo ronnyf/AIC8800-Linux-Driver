@@ -189,37 +189,44 @@ static void usb_txc_sta_flowctrl(struct aicwf_usb_buf *usb_buf, struct aic_usb_d
 #endif
 }
 
+/* Release the TX buffer of a usb_buf that is being returned to the
+ * free list: the aligned copy, then the payload. cfm buffers hold a
+ * raw kmalloc buffer, not an skb (under CONFIG_USB_NO_TRANS_DMA_MAP
+ * they point at the usb_buf-owned data_buf, which is not freed).
+ * Under CONFIG_USB_TX_AGGR usb_buf->skb is owned by the usb_buf and
+ * is kept. */
+static void aicwf_usb_tx_buf_release(struct aicwf_usb_buf *usb_buf)
+{
+#ifdef CONFIG_USB_ALIGN_DATA
+    if (usb_buf->usb_align_data) {
+        kfree(usb_buf->usb_align_data);
+        usb_buf->usb_align_data = NULL;
+    }
+#endif
+#ifndef CONFIG_USB_TX_AGGR
+    if (!usb_buf->skb)
+        return;
+    if (usb_buf->cfm) {
+#if !defined CONFIG_USB_NO_TRANS_DMA_MAP
+        kfree(usb_buf->skb);
+#endif
+    } else {
+        dev_kfree_skb_any(usb_buf->skb);
+    }
+    usb_buf->skb = NULL;
+#endif
+}
+
 static void aicwf_usb_tx_complete(struct urb *urb)
 {
     unsigned long flags;
     struct aicwf_usb_buf *usb_buf = (struct aicwf_usb_buf *) urb->context;
     struct aic_usb_dev *usb_dev = usb_buf->usbdev;
-    #ifndef CONFIG_USB_TX_AGGR
-    struct sk_buff *skb;
-    #endif
 
 	usb_txc_sta_flowctrl(usb_buf, usb_dev);
 
-#ifdef CONFIG_USB_ALIGN_DATA
-	if(usb_buf->usb_align_data) {
-		kfree(usb_buf->usb_align_data);
-        usb_buf->usb_align_data = NULL;
-	}
-#endif
-#ifndef CONFIG_USB_TX_AGGR
-    if (usb_buf->cfm == false) {
-        skb = usb_buf->skb;
-        dev_kfree_skb_any(skb);
-    }
-    #if !defined CONFIG_USB_NO_TRANS_DMA_MAP
-    else {
-        u8 *buf;
-        buf = (u8 *)usb_buf->skb;
-        kfree(buf);
-    }
-    #endif
-    usb_buf->skb = NULL;
-#else
+    aicwf_usb_tx_buf_release(usb_buf);
+#ifdef CONFIG_USB_TX_AGGR
     AICWFDBG(LOGDEBUG,"tx com %d\n", usb_buf->aggr_cnt);
     usb_buf->aggr_cnt = 0;
 #endif//CONFIG_USB_TX_AGGR
@@ -949,12 +956,7 @@ static void aicwf_usb_tx_prepare(struct aic_usb_dev *usb_dev)
     while(!list_empty(&usb_dev->tx_post_list)){
         usb_buf = aicwf_usb_tx_dequeue(usb_dev, &usb_dev->tx_post_list,
             &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
-        #ifndef CONFIG_USB_TX_AGGR
-        if(usb_buf->skb) {
-            dev_kfree_skb(usb_buf->skb);
-            usb_buf->skb = NULL;
-        }
-        #endif
+        aicwf_usb_tx_buf_release(usb_buf);
         aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
                 &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
     }
@@ -1149,7 +1151,6 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
 {
     struct aicwf_usb_buf *usb_buf;
     int ret = 0;
-    u8* data = NULL;
 
 #ifdef CONFIG_USB_TX_AGGR
     if (!aicwf_is_framequeue_empty(&usb_dev->tx_priv->txq)) {
@@ -1172,7 +1173,6 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
             usb_err("can not get usb_buf from tx_post_list!\n");
             return;
         }
-        data = usb_buf->skb->data;
 
         ret = usb_submit_urb(usb_buf->urb, GFP_KERNEL);
         if (ret) {
@@ -1190,8 +1190,7 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
 #ifndef CONFIG_USB_TX_AGGR
 fail:
         usb_txc_sta_flowctrl(usb_buf, usb_dev);
-        dev_kfree_skb(usb_buf->skb);
-        usb_buf->skb = NULL;
+        aicwf_usb_tx_buf_release(usb_buf);
         aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
                     &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
 #endif
@@ -1742,6 +1741,14 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
         buf = usb_buf->data_buf;
         #else
         buf = kmalloc(skb->len + 1, GFP_ATOMIC/*GFP_KERNEL*/);
+        if (!buf) {
+            kmem_cache_free(rwnx_hw->sw_txhdr_cache, txhdr->sw_hdr);
+            dev_kfree_skb_any(skb);
+            aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
+                    &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
+            ret = -ENOMEM;
+            goto flow_ctrl;
+        }
         #endif
         index += sizeof(usb_header);
         memcpy(&buf[index], (u8 *)(long)&txhdr->sw_hdr->desc, sizeof(struct txdesc_api));
@@ -1818,6 +1825,8 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
     usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
                 usb_buf->usb_align_data + (align_param - align), buf_len, aicwf_usb_tx_complete, usb_buf);
 #else
+    /* unaligned fallback if the aligned copy can't be allocated */
+    buf_align = buf;
     if (!IS_ALIGNED((unsigned long)buf, align_param)) {
         usb_buf->usb_align_data = (u8*)kmalloc(sizeof(u8) * buf_len + align_param, GFP_ATOMIC);
         if (usb_buf->usb_align_data) {
@@ -1825,8 +1834,6 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
             buf_align = usb_buf->usb_align_data + (align_param - align);
             memcpy(buf_align, buf, buf_len);
         }
-    } else {
-        buf_align = buf;
     }
 
     usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
@@ -2395,17 +2402,9 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     usb_dev->usb_rx_buf = vmalloc(sizeof(struct aicwf_usb_buf) * AICWF_USB_RX_URBS);
 
     if(!usb_dev->usb_tx_buf || !usb_dev->usb_rx_buf){
-        if(usb_dev->usb_tx_buf){
-            vfree(usb_dev);
-        }
-        
-        if(usb_dev->usb_tx_buf){
-            vfree(usb_dev);
-        }
-        
-        if(usb_dev){
-            kfree(usb_dev);
-        }
+        vfree(usb_dev->usb_tx_buf);
+        vfree(usb_dev->usb_rx_buf);
+        kfree(usb_dev);
         AICWFDBG(LOGERROR, "%s usb_tx_buf or usb_rx_buf vmalloc fail\r\n", __func__);
         return -ENOMEM;
     }
@@ -2615,6 +2614,7 @@ static struct usb_device_id aicwf_usb_id_table[] = {
 #else
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8801, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D81, 0xff, 0xff, 0xff)},
+    {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC_V2, USB_PRODUCT_ID_AIC8800D81, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D41, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800DC, 0xff, 0xff, 0xff)},
     {USB_DEVICE(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800DW)},

@@ -65,6 +65,29 @@ static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
     }
 }
 
+/* cmd_complete() doesn't unlink: waiter still owns cmd */
+static void cmd_mgr_unlink(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
+                           struct rwnx_hw *rwnx_hw)
+{
+    lockdep_assert_held(&cmd_mgr->lock);
+    list_del(&cmd->list);
+    cmd_mgr->queue_sz--;
+    cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
+    if (cmd_mgr->queue_sz == 0)
+        rwnx_wakeup_unlock(rwnx_hw->ws_tx);
+}
+
+/* caller holds cmd_mgr->lock; cmd stays linked */
+static void cmd_mgr_timeout(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
+{
+    lockdep_assert_held(&cmd_mgr->lock);
+    cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
+    if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
+        cmd->result = -ETIMEDOUT;
+        cmd_complete(cmd_mgr, cmd);
+    }
+}
+
 int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
     bool defer_push = false;
@@ -268,22 +291,15 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 
             cmd_dump(cmd);
             spin_lock_bh(&cmd_mgr->lock);
-            
-            cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-            if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-                cmd->result = -ETIMEDOUT;
-                cmd_complete(cmd_mgr, cmd);
-            }
+
+            cmd_mgr_timeout(cmd_mgr, cmd);
+            cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
 			ret = -ETIMEDOUT;
             spin_unlock_bh(&cmd_mgr->lock);
         }
 		else{
 			spin_lock_bh(&cmd_mgr->lock);
-			list_del(&cmd->list);
-			cmd_mgr->queue_sz--;
-			if(cmd_mgr->queue_sz == 0){
-                rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
-            }
+			cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
 			spin_unlock_bh(&cmd_mgr->lock);
 			rwnx_cmd_free(cmd);//kfree(cmd);AIDEN
             if(!list_empty(&cmd_mgr->cmds) && usbdev->state == USB_UP_ST)
@@ -347,6 +363,7 @@ void cmd_mgr_task_process(struct work_struct *work)
     struct rwnx_cmd_mgr *cmd_mgr = container_of(work, struct rwnx_cmd_mgr, cmdWork);
     struct rwnx_cmd *cur, *next = NULL;
     unsigned long tout;
+    long left;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -384,27 +401,17 @@ void cmd_mgr_task_process(struct work_struct *work)
             kfree(next->a2e_msg);
 
             tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-            if (!wait_for_completion_killable_timeout(&next->complete, tout)) {
+            left = wait_for_completion_killable_timeout(&next->complete, tout);
+            spin_lock_bh(&cmd_mgr->lock);
+            if (!left) {
                 AICWFDBG(LOGERROR, "%s cmd timed-out cmd_mgr->queue_sz:%d\n", __func__, cmd_mgr->queue_sz);
                 cmd_dump(next);
-                spin_lock_bh(&cmd_mgr->lock);
-                //AIDEN  workaround  
-                cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-                if (!(next->flags & RWNX_CMD_FLAG_DONE)) {
-                    next->result = -ETIMEDOUT;
-                    cmd_complete(cmd_mgr, next);
-                }
-                spin_unlock_bh(&cmd_mgr->lock);
-            } else {
-				spin_lock_bh(&cmd_mgr->lock);
-				list_del(&next->list);
-				cmd_mgr->queue_sz--;
-				if(cmd_mgr->queue_sz == 0){
-                    rwnx_wakeup_unlock(usbdev->rwnx_hw->ws_tx);
-                }
-				spin_unlock_bh(&cmd_mgr->lock);
-				rwnx_cmd_free(next);//kfree(next);AIDEN
-			}
+                //AIDEN  workaround
+                cmd_mgr_timeout(cmd_mgr, next);
+            }
+            cmd_mgr_unlink(cmd_mgr, next, usbdev->rwnx_hw);
+            spin_unlock_bh(&cmd_mgr->lock);
+            rwnx_cmd_free(next);
         }
     }
 

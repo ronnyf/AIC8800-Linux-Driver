@@ -904,10 +904,14 @@ static void rwnx_csa_finish(struct work_struct *ws)
 
 	RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (error)
+        goto done;
+
     buf = kmalloc(csa->bcn.len, GFP_KERNEL);
     if (!buf) {
         AICWFDBG(LOGERROR, "%s buf fail\n", __func__);
-        return;
+        error = -ENOMEM;
+        goto done;
     }
     pos = buf;
 
@@ -927,15 +931,14 @@ static void rwnx_csa_finish(struct work_struct *ws)
         memcpy(pos, csa->bcn.ies, csa->bcn.ies_len);
     }
 
-    if (!error) {
-        error = rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, csa->bcn.len);
-        if (error)
-            return;
+    /* no early return: rwnx_del_csa() below */
+    error = rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, csa->bcn.len);
+    if (!error)
         error = rwnx_send_bcn_change(rwnx_hw, vif->vif_index, csa->elem.dma_addr,
                                      csa->bcn.len, csa->bcn.head_len,
                                      csa->bcn.tim_len, NULL);
-    }
 
+done:
     if (error) {
         #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0))
         cfg80211_stop_iface(rwnx_hw->wiphy, &vif->wdev, GFP_KERNEL);
@@ -3952,6 +3955,10 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
   end:
     //rwnx_ipc_elem_var_deallocs(rwnx_hw, &elem);
 
+    /* stop_ap isn't called for a failed start */
+    if (error)
+        destroy_workqueue(rwnx_vif->sta_probe.apmprobesta_wq);
+
     return error;
 }
 
@@ -3988,7 +3995,9 @@ static int rwnx_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *d
     if (!buf)
         return -ENOMEM;
 
-    rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
+    error = rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
+    if (error)
+        return error;
 
 #if 0
     // Sync buffer for FW
@@ -5041,6 +5050,8 @@ static int rwnx_cfg80211_channel_switch(struct wiphy *wiphy,
         rwnx_del_csa(vif);
         goto end;
     }
+    /* only bcn_after's head/tail are kept; the assembled frame is unused */
+    kfree(buf);
 
     vif->ap.csa = csa;
     csa->vif = vif;
@@ -9026,6 +9037,12 @@ err_lmac_reqs:
 //err_config:
 err_cache:
     aicwf_wakeup_lock_deinit(rwnx_hw);
+    /* published above; stale ptr hangs later unplug */
+#ifdef AICWF_SDIO_SUPPORT
+    rwnx_plat->sdiodev->rwnx_hw = NULL;
+#else
+    rwnx_plat->usbdev->rwnx_hw = NULL;
+#endif
     wiphy_free(wiphy);
 err_out:
     return ret;
@@ -9043,6 +9060,11 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
     rwnx_send_set_stack_start_req(rwnx_hw, 0, 0, 0, 0, &set_start_cfm);
+
+#ifdef CONFIG_USE_WIRELESS_EXT
+    /* scan results hold bss refs; drop before wiphy goes */
+    aicwf_wext_scanre_drain(rwnx_hw);
+#endif
 
     rwnx_hw->fwlog_en = 0;
     rwnx_hw->scanning = 0;

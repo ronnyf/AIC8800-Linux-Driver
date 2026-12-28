@@ -303,7 +303,11 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *dev
 
 
 	buffer = vmalloc(size);
-	memset(buffer, 0, size);
+	if (!buffer) {
+		AICWFDBG(LOGERROR, "%s: vmalloc(%d) failed\n", __func__, size);
+		release_firmware(fw);
+		return -1;
+	}
 	memcpy(buffer, dst, size);
 	
 	*fw_buf = buffer;
@@ -391,8 +395,7 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *dev
 }
 
     /* start to read from firmware file */
-    buffer = vmalloc(size);
-    memset(buffer, 0, size);
+    buffer = vzalloc(size);
     if(!buffer){
             *fw_buf=NULL;
             __putname(path);
@@ -1180,7 +1183,7 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 
 	p = rawdata;
 
-	if (memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
+	if (size < 16 || memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
 		AICWFDBG(LOGERROR, "TAG err\n");
 		ret = -1;
 		goto err;
@@ -1188,9 +1191,17 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 	p += 16;
 
 	while (p - rawdata < size) {
-		//printk("size = %d  p - rawdata = %d \r\n", size, p - rawdata);
-		new = (struct aicbt_patch_table *)vmalloc(sizeof(struct aicbt_patch_table));
-		memset(new, 0, sizeof(struct aicbt_patch_table));
+		/* name[16] + type + len */
+		if (size - (p - rawdata) < 24) {
+			AICWFDBG(LOGERROR, "truncated patch table header\n");
+			ret = -EINVAL;
+			goto err;
+		}
+		new = vzalloc(sizeof(struct aicbt_patch_table));
+		if (!new) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		if (head == NULL) {
 			head = new;
 			cur  = new;
@@ -1199,8 +1210,11 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 			cur = cur->next;
 		}
 
-		cur->name = (char *)vmalloc(sizeof(char) * 16);
-		memset(cur->name, 0, sizeof(char) * 16);
+		cur->name = vzalloc(16);
+		if (!cur->name) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		memcpy(cur->name, p, 16);
 		p += 16;
 
@@ -1213,8 +1227,16 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 		if((cur->type )  >= 1000 || cur->len == 0) {//Temp Workaround
 			cur->len = 0;
 		}else{
-			cur->data = (uint32_t *)vmalloc(sizeof(uint8_t) * cur->len * 8);
-			memset(cur->data, 0, sizeof(uint8_t) * cur->len * 8);
+			if ((long)cur->len > (size - (p - rawdata)) / 8) {
+				AICWFDBG(LOGERROR, "patch table data overruns file\n");
+				ret = -EINVAL;
+				goto err;
+			}
+			cur->data = vzalloc(cur->len * 8);
+			if (!cur->data) {
+				ret = -ENOMEM;
+				goto err;
+			}
 			memcpy(cur->data, p, cur->len * 8);
 			p += cur->len * 8;
 		}
@@ -1534,7 +1556,7 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 
 	p = rawdata;
 
-	if (memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
+	if (size < 16 || memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
 		AICWFDBG(LOGERROR, "TAG err\n");
 		ret = -1;
 		goto err;
@@ -1542,9 +1564,17 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 	p += 16;
 
 	while (p - rawdata < size) {
-		//printk("size = %d  p - rawdata = %d \r\n", size, p - rawdata);
-		new = (struct aicbt_patch_table *)vmalloc(sizeof(struct aicbt_patch_table));
-		memset(new, 0, sizeof(struct aicbt_patch_table));
+		/* name[16] + type + len */
+		if (size - (p - rawdata) < 24) {
+			AICWFDBG(LOGERROR, "truncated patch table header\n");
+			ret = -EINVAL;
+			goto err;
+		}
+		new = vzalloc(sizeof(struct aicbt_patch_table));
+		if (!new) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		if (head == NULL) {
 			head = new;
 			cur  = new;
@@ -1553,8 +1583,11 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 			cur = cur->next;
 		}
 
-		cur->name = (char *)vmalloc(sizeof(char) * 16);
-		memset(cur->name, 0, sizeof(char) * 16);
+		cur->name = vzalloc(16);
+		if (!cur->name) {
+			ret = -ENOMEM;
+			goto err;
+		}
 		memcpy(cur->name, p, 16);
 		p += 16;
 
@@ -1567,8 +1600,16 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 		if((cur->type )  >= 1000 || cur->len == 0) {//Temp Workaround
 			cur->len = 0;
 		}else{
-			cur->data = (uint32_t *)vmalloc(sizeof(uint8_t) * cur->len * 8);
-			memset(cur->data, 0, sizeof(uint8_t) * cur->len * 8);
+			if ((long)cur->len > (size - (p - rawdata)) / 8) {
+				AICWFDBG(LOGERROR, "patch table data overruns file\n");
+				ret = -EINVAL;
+				goto err;
+			}
+			cur->data = vzalloc(cur->len * 8);
+			if (!cur->data) {
+				ret = -ENOMEM;
+				goto err;
+			}
 			memcpy(cur->data, p, cur->len * 8);
 			p += cur->len * 8;
 		}
@@ -1580,8 +1621,7 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 
 	return ret;
 err:
-	//aicbt_patch_table_free(&head);
-
+	aicbt_patch_table_free(head);
 	if (rawdata){
 		vfree(rawdata);
 	}
