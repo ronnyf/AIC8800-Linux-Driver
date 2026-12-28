@@ -1,8 +1,16 @@
 # Building the driver with Docker
 
-On macOS there is no Linux kernel to build against, so a container is used
-for compile checks only. The `.ko` files are **not loadable** on the host —
-this verifies compilation and warnings, nothing else. Runtime testing needs
+**Preferred: build natively on x86_64 Linux.** Docker on Apple Silicon
+runs amd64 images under QEMU and is several times slower, with slow
+package mirrors on top. On a Linux host just run:
+
+```bash
+./scripts/build-check.sh        # auto-detects headers, -j$(nproc)
+```
+
+Docker is only a fallback for hosts with no Linux at all (e.g. macOS).
+The `.ko` files are **not loadable** on the host — this verifies
+compilation and warnings, nothing else. Runtime testing needs
 a real Linux machine with a dongle.
 
 ## Why it is slow
