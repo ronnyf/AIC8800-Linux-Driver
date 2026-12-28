@@ -14,6 +14,8 @@
 
 #ifdef AICWF_USB_SUPPORT
 
+struct rwnx_plat;
+
 /* USB Device ID */
 #define USB_VENDOR_ID_AIC                0xA69C
 #define USB_VENDOR_ID_TP                 0x2357
@@ -212,7 +214,7 @@ int usb_bustx_thread(void *data);
 int usb_busrx_thread(void *data);
 
 
-extern void aicwf_hostif_ready(void);
+extern void aicwf_hostif_ready(struct rwnx_plat *plat);
 void aicwf_usb_cancel_all_urbs(struct aic_usb_dev *usb_dev);
 
 #endif /* AICWF_USB_SUPPORT */

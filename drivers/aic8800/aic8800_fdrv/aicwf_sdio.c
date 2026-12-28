@@ -152,7 +152,7 @@ static int aicwf_sdio_probe(struct sdio_func *func,
     aicwf_sdio_bus_init(sdiodev);
     host->caps |= MMC_CAP_NONREMOVABLE;
     aicwf_rwnx_sdio_platform_init(sdiodev);
-    aicwf_hostif_ready();
+    aicwf_hostif_ready(sdiodev->rwnx_hw->plat);
 
     return 0;
 fail:

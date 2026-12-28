@@ -198,6 +198,7 @@ void aicwf_bus_deinit(struct device *dev)
     struct aicwf_bus *bus_if;
 #ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usb;
+    struct rwnx_plat *plat = NULL;
 #endif
 #ifdef AICWF_SDIO_SUPPORT
     struct aic_sdio_dev *sdiodev;
@@ -216,12 +217,13 @@ void aicwf_bus_deinit(struct device *dev)
     usb = bus_if->bus_priv.usb;
     aicwf_usb_rx_quiesce(usb);
 
-    /* per device: g_rwnx_plat is whichever dongle probed last */
-    if (usb->rwnx_hw && usb->rwnx_hw->plat->enabled) {
+    plat = usb->rwnx_hw ? usb->rwnx_hw->plat : NULL;
+    if (usb->rwnx_hw && plat && plat->enabled) {
         rwnx_platform_deinit(usb->rwnx_hw);
-    }else{
-    	AICWFDBG(LOGINFO, "%s g_rwnx_plat->enabled is false\r\n", __func__);
-	}
+        usb->rwnx_hw = NULL;
+    } else {
+        AICWFDBG(LOGINFO, "%s platform is not enabled\r\n", __func__);
+    }
 
 #endif
 #ifdef AICWF_SDIO_SUPPORT
@@ -264,14 +266,11 @@ void aicwf_bus_deinit(struct device *dev)
 #endif
 
 #ifdef AICWF_USB_SUPPORT
-	/* plat is allocated per probe (usb_host.c) and never freed
-	 * elsewhere; free it here, after platform deinit, so unplug
-	 * and probe-failure paths do not leak one per device. */
-	if (usb->rwnx_hw && usb->rwnx_hw->plat) {
-		if (g_rwnx_plat == usb->rwnx_hw->plat)
+	/* rwnx_platform_deinit() frees rwnx_hw with its wiphy. */
+	if (plat && !usb->rwnx_hw) {
+		if (g_rwnx_plat == plat)
 			g_rwnx_plat = NULL;
-		kfree(usb->rwnx_hw->plat);
-		usb->rwnx_hw->plat = NULL;
+		kfree(plat);
 	}
 #endif
 
@@ -1171,6 +1170,14 @@ void aicwf_rx_deinit(struct aicwf_rx_priv* rx_priv)
 
 #ifdef CONFIG_PREALLOC_RX_SKB
 	//aicwf_prealloc_exit();
+#endif
+#ifdef AICWF_SDIO_SUPPORT
+    if (rx_priv->sdiodev)
+        rx_priv->sdiodev->rx_priv = NULL;
+#endif
+#ifdef AICWF_USB_SUPPORT
+    if (rx_priv->usbdev)
+        rx_priv->usbdev->rx_priv = NULL;
 #endif
     kfree(rx_priv);
 	AICWFDBG(LOGINFO, "%s Exit\n", __func__);
