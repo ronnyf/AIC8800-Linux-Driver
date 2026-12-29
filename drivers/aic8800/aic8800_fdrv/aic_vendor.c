@@ -111,6 +111,10 @@ static int aicwf_vendor_start_mkeep_alive(struct wiphy *wiphy, struct wireless_d
 			mkeep_alive_id = nla_get_u8(iter);
 			break;
 		case MKEEP_ALIVE_ATTRIBUTE_IP_PKT_LEN:
+			if (ip_pkt) {
+				ret = -EINVAL;
+				goto exit;
+			}
 			ip_pkt_len = nla_get_u16(iter);
 			if (ip_pkt_len > MKEEP_ALIVE_IP_PKT_MAX) {
 				ret = -EINVAL;
@@ -118,6 +122,10 @@ static int aicwf_vendor_start_mkeep_alive(struct wiphy *wiphy, struct wireless_d
 			}
 			break;
 		case MKEEP_ALIVE_ATTRIBUTE_IP_PKT:
+			if (ip_pkt) {
+				ret = -EINVAL;
+				goto exit;
+			}
 			if (!ip_pkt_len) {
 				ret = -EINVAL;
 				AICWFDBG(LOGINFO, "ip packet length is 0\n");
