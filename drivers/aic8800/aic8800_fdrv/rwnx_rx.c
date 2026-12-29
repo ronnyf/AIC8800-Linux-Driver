@@ -1480,6 +1480,34 @@ void reord_rxframe_free(spinlock_t *lock, struct list_head *q, struct list_head 
     spin_unlock_bh(lock);
 }
 
+static void reord_free_frame(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prframe)
+{
+    struct sk_buff *skb;
+
+    if (prframe->is_ap_reord) {
+        if (!prframe->first_fwd_skb && !prframe->first_resend_skb && prframe->pkt)
+            dev_kfree_skb(prframe->pkt);
+        while (prframe->first_fwd_skb) {
+            skb = prframe->first_fwd_skb;
+            prframe->first_fwd_skb = skb->next;
+            dev_kfree_skb(skb);
+        }
+        while (prframe->first_resend_skb) {
+            skb = prframe->first_resend_skb;
+            prframe->first_resend_skb = skb->next;
+            dev_kfree_skb(skb);
+        }
+        prframe->pkt = NULL;
+    } else if (prframe->pkt) {
+        dev_kfree_skb(prframe->pkt);
+        prframe->pkt = NULL;
+    }
+    prframe->last_fwd_skb = NULL;
+    prframe->last_resend_skb = NULL;
+    reord_rxframe_free(&rx_priv->freeq_lock, &rx_priv->rxframes_freequeue,
+                       &prframe->rxframe_list);
+}
+
 struct recv_msdu *reord_rxframe_alloc(spinlock_t *lock, struct list_head *q)
 {
     struct recv_msdu *rxframe;
@@ -1542,14 +1570,20 @@ static int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u
 {
     struct reord_ctrl_info *reord_info;
     struct reord_ctrl *preorder_ctrl;
-    struct rwnx_vif *rwnx_vif = (struct rwnx_vif *)rx_priv->rwnx_vif;
-    struct ethhdr *eh = (struct ethhdr *)(skb->data);
+    struct rwnx_vif *rwnx_vif;
+    struct ethhdr *eh;
     u8 *mac;
     unsigned long flags;
     u8 found = 0;
     struct list_head *phead, *plist;
     struct recv_msdu *prframe;
-    int ret;
+
+    rwnx_vif = (struct rwnx_vif *)rx_priv->rwnx_vif;
+    if (!rwnx_vif || !rwnx_vif->up) {
+        dev_kfree_skb(skb);
+        return -1;
+    }
+    eh = (struct ethhdr *)(skb->data);
 
     if((rwnx_vif->wdev.iftype == NL80211_IFTYPE_STATION) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT))
         mac = eh->h_dest;
@@ -1562,6 +1596,11 @@ static int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u
     }
 
     spin_lock_bh(&rx_priv->stas_reord_lock);
+    if (rx_priv->rwnx_vif != rwnx_vif) {
+        spin_unlock_bh(&rx_priv->stas_reord_lock);
+        dev_kfree_skb(skb);
+        return -1;
+    }
     list_for_each_entry(reord_info, &rx_priv->stas_reord_list, list) {
         if (!memcmp(mac, reord_info->mac_addr, ETH_ALEN)) {
             found = 1;
@@ -1573,11 +1612,12 @@ static int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u
         spin_unlock_bh(&rx_priv->stas_reord_lock);
         return 0;
     }
-    spin_unlock_bh(&rx_priv->stas_reord_lock);
-
-    if(preorder_ctrl->enable == false)
-        return 0;
     spin_lock_irqsave(&preorder_ctrl->reord_list_lock, flags);
+    if (preorder_ctrl->enable == false) {
+        spin_unlock_irqrestore(&preorder_ctrl->reord_list_lock, flags);
+        spin_unlock_bh(&rx_priv->stas_reord_lock);
+        return 0;
+    }
     phead = &preorder_ctrl->reord_list;
     while (1) {
         if (list_empty(phead)) {
@@ -1585,73 +1625,109 @@ static int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u
         }
         plist = phead->next;
         prframe = list_entry(plist, struct recv_msdu, reord_pending_list);
+        list_del_init(&prframe->reord_pending_list);
         reord_single_frame_ind(rx_priv, prframe);
-        list_del_init(&(prframe->reord_pending_list));
     }
 
 	AICWFDBG(LOGINFO, "flush:tid=%d", tid);
     preorder_ctrl->enable = false;
     spin_unlock_irqrestore(&preorder_ctrl->reord_list_lock, flags);
-    if (timer_pending(&preorder_ctrl->reord_timer))
-        ret = del_timer_sync(&preorder_ctrl->reord_timer);
-    cancel_work_sync(&preorder_ctrl->reord_timer_work);
+    del_timer(&preorder_ctrl->reord_timer);
+    spin_unlock_bh(&rx_priv->stas_reord_lock);
 
     return 0;
 }
 
 void reord_deinit_sta(struct aicwf_rx_priv* rx_priv, struct reord_ctrl_info *reord_info)
 {
-    u8 i = 0;
-    //unsigned long flags;
-    struct reord_ctrl *preorder_ctrl = NULL;
-    int ret;
+    u8 i;
+    struct reord_ctrl *preorder_ctrl;
+    struct recv_msdu *req, *next;
 
     if (rx_priv == NULL) {
         txrx_err("bad rx_priv!\n");
         return;
     }
 
-	AICWFDBG(LOGINFO, "%s\n", __func__);
+    spin_lock_bh(&rx_priv->stas_reord_lock);
+    list_del_init(&reord_info->list);
+    spin_unlock_bh(&rx_priv->stas_reord_lock);
 
-    for (i=0; i < 8; i++) {
-        struct recv_msdu *req, *next;
+    for (i = 0; i < 8; i++) {
         preorder_ctrl = &reord_info->preorder_ctrl[i];
-		if(preorder_ctrl->enable){
-			preorder_ctrl->enable = false;
-	        ret = del_timer_sync(&preorder_ctrl->reord_timer);
-	        cancel_work_sync(&preorder_ctrl->reord_timer_work);
-		}
+        spin_lock_bh(&preorder_ctrl->reord_list_lock);
+        preorder_ctrl->enable = false;
+        spin_unlock_bh(&preorder_ctrl->reord_list_lock);
+
+        del_timer_sync(&preorder_ctrl->reord_timer);
+        cancel_work_sync(&preorder_ctrl->reord_timer_work);
 
         spin_lock_bh(&preorder_ctrl->reord_list_lock);
         list_for_each_entry_safe(req, next, &preorder_ctrl->reord_list, reord_pending_list) {
             list_del_init(&req->reord_pending_list);
-            if(req->pkt != NULL)
-                dev_kfree_skb(req->pkt);
-            req->pkt = NULL;
-            reord_rxframe_free(&rx_priv->freeq_lock, &rx_priv->rxframes_freequeue, &req->rxframe_list);
+            reord_free_frame(rx_priv, req);
         }
-
-		AICWFDBG(LOGINFO, "reord dinit in_irq():%d in_atomic:%d in_softirq:%d\r\n", (int)in_irq()
-			,(int)in_atomic(), (int)in_softirq());
         spin_unlock_bh(&preorder_ctrl->reord_list_lock);
     }
 
-    spin_lock_bh(&rx_priv->stas_reord_lock);
-    list_del(&reord_info->list);
-    spin_unlock_bh(&rx_priv->stas_reord_lock);
     kfree(reord_info);
+}
+
+void reord_purge_vif(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif)
+{
+    struct aicwf_rx_priv *rx_priv;
+    struct reord_ctrl_info *reord_info;
+    int i;
+
+#ifdef AICWF_SDIO_SUPPORT
+    if (!rwnx_hw->sdiodev)
+        return;
+    rx_priv = rwnx_hw->sdiodev->rx_priv;
+#else
+    if (!rwnx_hw->usbdev)
+        return;
+    rx_priv = rwnx_hw->usbdev->rx_priv;
+#endif
+    if (!rx_priv)
+        return;
+
+    spin_lock_bh(&rx_priv->stas_reord_lock);
+    rx_priv->rwnx_vif = NULL;
+    list_for_each_entry(reord_info, &rx_priv->stas_reord_list, list) {
+        for (i = 0; i < 8; i++) {
+            struct reord_ctrl *preorder_ctrl = &reord_info->preorder_ctrl[i];
+            struct recv_msdu *req, *next;
+
+            spin_lock_bh(&preorder_ctrl->reord_list_lock);
+            list_for_each_entry_safe(req, next, &preorder_ctrl->reord_list,
+                                     reord_pending_list) {
+                if (req->rwnx_vif == vif) {
+                    list_del_init(&req->reord_pending_list);
+                    reord_free_frame(rx_priv, req);
+                }
+            }
+            spin_unlock_bh(&preorder_ctrl->reord_list_lock);
+        }
+    }
+    spin_unlock_bh(&rx_priv->stas_reord_lock);
 }
 
 int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prframe)
 {
     struct list_head *rxframes_freequeue = NULL;
     struct sk_buff *skb = NULL;
-    struct rwnx_vif *rwnx_vif = (struct rwnx_vif *)rx_priv->rwnx_vif;
+    struct rwnx_vif *rwnx_vif = prframe->rwnx_vif;
     struct sk_buff_head list;
     struct sk_buff *rx_skb;
 
     rxframes_freequeue = &rx_priv->rxframes_freequeue;
     skb = prframe->pkt;
+
+    if (!rwnx_vif || !rwnx_vif->up || !skb) {
+        txrx_err("reorder frame has no active vif or skb\n");
+        reord_free_frame(rx_priv, prframe);
+        return -1;
+    }
 
     #ifdef CONFIG_BR_SUPPORT
     void *br_port = NULL;
@@ -1678,11 +1754,6 @@ int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prfr
     }
 #endif /* CONFIG_BR_SUPPORT */
 
-    if (skb == NULL) {
-        txrx_err("skb is NULL\n");
-        return -1;
-    }
-
     if(prframe->is_ap_reord) {
         if(prframe->ap_resend_cnt) {
             struct sk_buff *resend_skb = prframe->first_resend_skb;
@@ -1697,18 +1768,18 @@ int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prfr
             if(resend_cnt != prframe->ap_resend_cnt)
                 AICWFDBG(LOGERROR, "resend cnt error: %d,%d\n", resend_cnt, prframe->ap_resend_cnt);
 
+            prframe->first_resend_skb = NULL;
+            prframe->last_resend_skb = NULL;
             if(!prframe->ap_fwd_cnt) {
                 prframe->pkt = NULL;
-                reord_rxframe_free(&rx_priv->freeq_lock, rxframes_freequeue, &prframe->rxframe_list);
+                reord_free_frame(rx_priv, prframe);
                 return 0;
             } //else
               //  printk("both has resend & fwd\n");
         }
     } else {
         if(!prframe->forward) {
-            dev_kfree_skb(skb);
-            prframe->pkt = NULL;
-            reord_rxframe_free(&rx_priv->freeq_lock, rxframes_freequeue, &prframe->rxframe_list);
+            reord_free_frame(rx_priv, prframe);
             return 0;
         }
     }
@@ -1885,6 +1956,13 @@ void reord_timeout_handler (struct timer_list *t)
     }
 #endif
 
+    spin_lock_bh(&preorder_ctrl->reord_list_lock);
+    if (!preorder_ctrl->enable) {
+        spin_unlock_bh(&preorder_ctrl->reord_list_lock);
+        return;
+    }
+    spin_unlock_bh(&preorder_ctrl->reord_list_lock);
+
     if(!work_pending(&preorder_ctrl->reord_timer_work))
         schedule_work(&preorder_ctrl->reord_timer_work);
 
@@ -1897,12 +1975,14 @@ void reord_timeout_worker(struct work_struct *work)
 
 	spin_lock_bh(&preorder_ctrl->reord_list_lock);
 #if 1//AIDEN
-	if (reord_rxframes_process(rx_priv, preorder_ctrl, true)==true) {
+	if (preorder_ctrl->enable && reord_rxframes_process(rx_priv, preorder_ctrl, true)==true) {
 		mod_timer(&preorder_ctrl->reord_timer, jiffies + msecs_to_jiffies(reorder_timeout/*REORDER_UPDATE_TIME*/));
 	}
 #endif
 
-    reord_rxframes_ind(rx_priv, preorder_ctrl);
+    if (preorder_ctrl->enable) {
+        reord_rxframes_ind(rx_priv, preorder_ctrl);
+    }
 	spin_unlock_bh(&preorder_ctrl->reord_list_lock);
 
     return ;
@@ -1914,10 +1994,10 @@ static int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx
     u8 *mac;
     struct reord_ctrl *preorder_ctrl;
     struct reord_ctrl_info *reord_info;
-    struct rwnx_vif *rwnx_vif = (struct rwnx_vif *)rx_priv->rwnx_vif;
-    struct ethhdr *eh = (struct ethhdr *)(skb->data);
-    u8 *da = eh->h_dest;
-    u8 is_mcast = ((*da) & 0x01)? 1 : 0;
+    struct rwnx_vif *rwnx_vif;
+    struct ethhdr *eh;
+    u8 *da;
+    u8 is_mcast;
 
     #if 0
     struct recv_msdu *pframe;
@@ -1934,9 +2014,19 @@ static int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx
     pframe->rx_data = skb->data;
     //pframe->len = skb->len;
     pframe->pkt = skb;
+    rwnx_vif = (struct rwnx_vif *)rx_priv->rwnx_vif;
+    pframe->rwnx_vif = rwnx_vif;
     pframe->forward = forward;
     preorder_ctrl = pframe->preorder_ctrl;
     pframe->is_amsdu = is_amsdu;
+
+    if (!rwnx_vif || !rwnx_vif->up) {
+        reord_free_frame(rx_priv, pframe);
+        return -1;
+    }
+    eh = (struct ethhdr *)(skb->data);
+    da = eh->h_dest;
+    is_mcast = ((*da) & 0x01)? 1 : 0;
 
     if ((ntohs(eh->h_proto) == ETH_P_PAE) || is_mcast)
         return reord_single_frame_ind(rx_priv, pframe);
@@ -1946,11 +2036,16 @@ static int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx
     else if((rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_GO))
         mac = eh->h_source;
     else {
-        dev_kfree_skb(skb);
+        reord_free_frame(rx_priv, pframe);
         return -1;
     }
 
     spin_lock_bh(&rx_priv->stas_reord_lock);
+    if (rx_priv->rwnx_vif != rwnx_vif) {
+        spin_unlock_bh(&rx_priv->stas_reord_lock);
+        reord_free_frame(rx_priv, pframe);
+        return -1;
+    }
     list_for_each_entry(reord_info, &rx_priv->stas_reord_list, list) {
         if (!memcmp(mac, reord_info->mac_addr, ETH_ALEN)) {
             preorder_ctrl = &reord_info->preorder_ctrl[pframe->tid];
@@ -1978,18 +2073,17 @@ static int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx
             preorder_ctrl->rx_priv= rx_priv;
         }
     }
+    spin_lock_bh(&preorder_ctrl->reord_list_lock);
     spin_unlock_bh(&rx_priv->stas_reord_lock);
 
     if (preorder_ctrl->enable == false) {
         preorder_ctrl->ind_sn = pframe->seq_num;
-        spin_lock_bh(&preorder_ctrl->reord_list_lock);//AIDEN
         reord_single_frame_ind(rx_priv, pframe);
-        spin_unlock_bh(&preorder_ctrl->reord_list_lock);//AIDEN
         preorder_ctrl->ind_sn = (preorder_ctrl->ind_sn + 1)%4096;
+        spin_unlock_bh(&preorder_ctrl->reord_list_lock);
         return 0;
     }
 
-    spin_lock_bh(&preorder_ctrl->reord_list_lock);
     if (reord_need_check(preorder_ctrl, pframe->seq_num)) {
 #if 1
 		if(pframe->rx_data[42] == 0x80){//this is rtp package
@@ -1998,11 +2092,7 @@ static int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx
 	        	reord_single_frame_ind(rx_priv, pframe);//not need to reorder
 			}else{
 				//printk("%s free pframe->seq_num:%d \r\n", __func__, pframe->seq_num);
-			    if (pframe->pkt){
-			        dev_kfree_skb(pframe->pkt);
-			        pframe->pkt = NULL;
-			    }
-			   	reord_rxframe_free(&rx_priv->freeq_lock, &rx_priv->rxframes_freequeue, &pframe->rxframe_list);
+				reord_free_frame(rx_priv, pframe);
 			}
 		}else{
 			//printk("%s pframe->seq_num2:%d \r\n", __func__, pframe->seq_num);
@@ -2040,11 +2130,7 @@ static int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx
     return 0;
 
 fail:
-    if (pframe->pkt){
-        dev_kfree_skb(pframe->pkt);
-        pframe->pkt = NULL;
-    }
-    reord_rxframe_free(&rx_priv->freeq_lock, &rx_priv->rxframes_freequeue, &pframe->rxframe_list);
+    reord_free_frame(rx_priv, pframe);
     return ret;
 }
 
@@ -2280,12 +2366,16 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
         struct sk_buff *skb_monitor = NULL;
         struct hw_rxhdr hw_rxhdr_copy;
         u8 rtap_len;
-        u16 frm_len = 0;
+        u32 frm_len = 0;
 
         //Check if monitor interface exists and is open
         rwnx_vif = rwnx_rx_get_vif(rwnx_hw, rwnx_hw->monitor_vif);
         if (!rwnx_vif) {
-            dev_err(rwnx_hw->dev, "Received monitor frame but there is no monitor interface open, skb->len:%u\n", skb->len);
+            if (status == RX_STAT_MONITOR) {
+                dev_err(rwnx_hw->dev, "Received monitor frame but there is no monitor interface open, skb->len:%u\n", skb->len);
+                dev_kfree_skb(skb);
+                goto end;
+            }
             goto check_len_update;
         }
 
@@ -2293,6 +2383,12 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
                                &hw_rxhdr->hwvect.rx_vect1,
                                &hw_rxhdr->hwvect.rx_vect2);
         rtap_len = rwnx_rx_rtap_hdrlen(&hw_rxhdr->hwvect.rx_vect1, false);
+        frm_len = le32_to_cpu(hw_rxhdr->hwvect.len);
+        if (skb->len < msdu_offset + 2 ||
+            frm_len > skb->len - (msdu_offset + 2)) {
+            dev_kfree_skb(skb);
+            goto end;
+        }
 
         if (status == RX_STAT_MONITOR) 
         {
@@ -2300,9 +2396,6 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
                unmap the buffer and then sync the buffer for the cpu */
             //rwnx_ipc_rxbuf_elem_pull(rwnx_hw, skb);
             skb->data += (msdu_offset + 2); //sdio/usb word allign
-
-            //Save frame length
-            frm_len = le32_to_cpu(hw_rxhdr->hwvect.len);
 
             // Reserve space for frame
             skb->len = frm_len;
@@ -2326,17 +2419,30 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
         } else {
         #ifdef CONFIG_RWNX_MON_DATA
         skb_monitor = skb_copy_expand(skb, rtap_len, 0, GFP_ATOMIC);
+        if (!skb_monitor) {
+            dev_kfree_skb(skb);
+            goto end;
+        }
         skb_monitor->data += (msdu_offset + 2); //sdio/usb word allign
 
-        //Save frame length
-        frm_len = le32_to_cpu(hw_rxhdr->hwvect.len);
         #endif
+        }
+
+        if (!skb_monitor) {
+            dev_kfree_skb(skb);
+            goto end;
         }
 
         skb_reset_tail_pointer(skb);
         skb->len = 0;
         skb_reset_tail_pointer(skb_monitor);
         skb_monitor->len = 0;
+        if (frm_len > skb_tailroom(skb_monitor)) {
+            if (skb_monitor != skb)
+                dev_kfree_skb(skb_monitor);
+            dev_kfree_skb(skb);
+            goto end;
+        }
         skb_put(skb_monitor, frm_len);
 
         if (rwnx_rx_monitor(rwnx_hw, rwnx_vif, skb_monitor, hw_rxhdr, rtap_len))
@@ -2662,8 +2768,8 @@ check_len_update:
     				pframe->ap_resend_cnt = 0;
     				reord_process_unit(pframe, (struct aicwf_rx_priv *)rx_priv, skb, seq_num, tid, 1, hw_rxhdr->flags_is_amsdu);
                 } else if (is_qos  && !hw_rxhdr->flags_need_reord) {
-                    reord_flush_tid((struct aicwf_rx_priv *)rx_priv, skb, tid);
-                    if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb, hw_rxhdr) && !hw_rxhdr->flags_is_amsdu)
+                    if (reord_flush_tid((struct aicwf_rx_priv *)rx_priv, skb, tid) == 0 &&
+                        !rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb, hw_rxhdr) && !hw_rxhdr->flags_is_amsdu)
                         dev_kfree_skb(skb);
                 } else {
                     if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb, hw_rxhdr) && !hw_rxhdr->flags_is_amsdu)
@@ -2751,6 +2857,7 @@ check_len_update:
 							pframe = reord_rxframe_alloc(&rx_priv_tmp->freeq_lock, &rx_priv_tmp->rxframes_freequeue);
 							if (!pframe) {
 								dev_kfree_skb(rx_skb);
+								__skb_queue_purge(&list);
 								return -1;
 							}
                             rx_skb->next = NULL;
@@ -2772,8 +2879,8 @@ check_len_update:
 							}
 						}
 					} else if (is_qos  && !flags_need_reord) {
-                        reord_flush_tid((struct aicwf_rx_priv *)rx_priv, rx_skb, tid);
-                        rwnx_rx_data_skb_forward(rwnx_hw, rwnx_vif, rx_skb);
+                        if (reord_flush_tid((struct aicwf_rx_priv *)rx_priv, rx_skb, tid) == 0)
+                            rwnx_rx_data_skb_forward(rwnx_hw, rwnx_vif, rx_skb);
                     } else
                         rwnx_rx_data_skb_forward(rwnx_hw, rwnx_vif, rx_skb);
                 } else if(resend) {
@@ -2782,6 +2889,7 @@ check_len_update:
 								pframe = reord_rxframe_alloc(&rx_priv_tmp->freeq_lock, &rx_priv_tmp->rxframes_freequeue);
 								if (!pframe) {
 									dev_kfree_skb(rx_skb);
+									__skb_queue_purge(&list);
 									return -1;
 								}
                                 rx_skb->next = NULL;
