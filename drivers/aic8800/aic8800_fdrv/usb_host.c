@@ -11,6 +11,7 @@
 //#include "ipc_compat.h"
 #include "rwnx_tx.h"
 #include "rwnx_platform.h"
+#include "rwnx_defs.h"
 #include "aicwf_debug.h"
 
 /**
