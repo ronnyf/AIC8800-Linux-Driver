@@ -326,24 +326,6 @@ static void rwnx_get_countrycode_channels(struct wiphy *wiphy,
 }
 
 
-struct ieee80211_regdomain *getRegdomainFromRwnxDBIndex(struct wiphy *wiphy,
-	int index)
-{
-	u8 idx;
-
-	idx = index;
-
-	memset(country_code, 0, 4);
-	country_code[0] = reg_regdb[idx]->alpha2[0];
-	country_code[1] = reg_regdb[idx]->alpha2[1];
-
-	AICWFDBG(LOGINFO, "%s set ccode:%s \r\n", __func__, country_code);
-
-	rwnx_get_countrycode_channels(wiphy, reg_regdb[idx]);
-
-	return reg_regdb[idx];
-}
-
 extern int reg_regdb_size;
 
 struct ieee80211_regdomain *getRegdomainFromRwnxDB(struct wiphy *wiphy,
@@ -357,7 +339,7 @@ struct ieee80211_regdomain *getRegdomainFromRwnxDB(struct wiphy *wiphy,
 
 	idx = 0;
 
-	while (reg_regdb[idx] && idx < reg_regdb_size){
+	while (idx < reg_regdb_size && reg_regdb[idx]){
 		if((reg_regdb[idx]->alpha2[0] == alpha2[0]) &&
 			(reg_regdb[idx]->alpha2[1] == alpha2[1])){
 			memcpy(country_code, alpha2, 2);
