@@ -79,7 +79,6 @@ const int chnl2bw[] = {
 };
 
 #define RWNX_CMD_ARRAY_SIZE 40
-#define RWNX_CMD_HIGH_WATER_SIZE RWNX_CMD_ARRAY_SIZE/2
 //#define RWNX_MSG_ARRAY_SIZE 20
 
 struct rwnx_cmd cmd_array[RWNX_CMD_ARRAY_SIZE];
@@ -188,14 +187,10 @@ static struct rwnx_cmd *rwnx_cmd_malloc(void){
 		if(cmd_array[cmd_array_index].used == 0){
 			AICWFDBG(LOGTRACE, "%s get cmd_array[%d]:%p \r\n", __func__, cmd_array_index,&cmd_array[cmd_array_index]);
 			cmd = &cmd_array[cmd_array_index];
+			cmd->flags = 0;
 			cmd_array[cmd_array_index].used = 1;
 			break;
 		}
-	}
-
-	if(cmd_array_index >= RWNX_CMD_HIGH_WATER_SIZE){
-		AICWFDBG(LOGERROR, "%s cmd(%d) was pending...\r\n", __func__, cmd_array_index);
-		mdelay(100);
 	}
 
 	if(!cmd){
@@ -441,6 +436,10 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
     //nonblock = is_non_blocking_msg(msg->id);
     nonblock = 0;//AIDEN
     cmd = rwnx_cmd_malloc();//kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
+    if (!cmd) {
+        rwnx_msg_free(rwnx_hw, msg_params);
+        return -ENOMEM;
+    }
     cmd->result  = -EINTR;
     cmd->id      = msg->id;
     cmd->reqid   = reqid;
@@ -518,6 +517,10 @@ static int rwnx_send_msg1(struct rwnx_hw *rwnx_hw, const void *msg_params,
     //nonblock = is_non_blocking_msg(msg->id);
 	nonblock = 0;
     cmd = rwnx_cmd_malloc();//kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
+    if (!cmd) {
+        rwnx_msg_free(rwnx_hw, msg_params);
+        return -ENOMEM;
+    }
     cmd->result  = -EINTR;
     cmd->id      = msg->id;
     cmd->reqid   = reqid;
@@ -540,12 +543,7 @@ static int rwnx_send_msg1(struct rwnx_hw *rwnx_hw, const void *msg_params,
         rwnx_cmd_free(cmd);//kfree(cmd);
     }
 
-    if (!ret) {
-        ret = cmd->result;
-    }
-
-    //return ret;
-    return 0;
+    return ret;
 }
 
 /******************************************************************************
