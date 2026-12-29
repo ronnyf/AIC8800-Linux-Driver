@@ -3536,11 +3536,6 @@ static void apm_staloss_work_process(struct work_struct *work)
 		cur->ps.active = false;
         	cur->valid = false;
 	        list_del(&cur->list);
-	}
-	spin_unlock_bh(&rwnx_hw->cb_lock);
-
-	if(found) {
-		netdev_info(rwnx_vif->ndev, "Del sta %d (%pM)", cur->sta_idx, cur->mac_addr);
 		if (cur->vif_idx != cur->vlan_idx) {
 			struct rwnx_vif *vlan_vif;
 			vlan_vif = rwnx_hw->vif_table[cur->vlan_idx];
@@ -3553,6 +3548,11 @@ static void apm_staloss_work_process(struct work_struct *work)
 				}
 			}
 		}
+	}
+	spin_unlock_bh(&rwnx_hw->cb_lock);
+
+	if(found) {
+		netdev_info(rwnx_vif->ndev, "Del sta %d (%pM)", cur->sta_idx, cur->mac_addr);
 		   // if (rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP || rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_GO) {
 		//		cfg80211_del_sta(rwnx_vif->ndev, cur->mac_addr, GFP_KERNEL);
 		//	}
@@ -3861,6 +3861,7 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
         {
             u8 txq_status = 0;
             if (apm_start_cfm.bcmc_idx >= NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX) {
+                rwnx_send_apm_stop_req(rwnx_hw, rwnx_vif);
                 error = -EINVAL;
                 break;
             }
@@ -4272,7 +4273,7 @@ static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy,
     if (wdev) {
         vif = container_of(wdev, struct rwnx_vif, wdev);
         if (!vif->up)
-            return 0;
+            return -ENETDOWN;
         res = rwnx_send_set_power(rwnx_hw, vif->vif_index, pwr, NULL);
     } else {
         list_for_each_entry(vif, &rwnx_hw->vifs, list) {
@@ -6125,6 +6126,7 @@ static int rwnx_cfg80211_join_mesh(struct wiphy *wiphy, struct net_device *dev,
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
     struct mesh_start_cfm mesh_start_cfm;
+    struct mesh_stop_cfm mesh_stop_cfm;
     int error = 0;
     u8 txq_status = 0;
     /* STA for BC/MC traffic */
@@ -6144,6 +6146,7 @@ static int rwnx_cfg80211_join_mesh(struct wiphy *wiphy, struct net_device *dev,
     switch (mesh_start_cfm.status) {
         case CO_OK:
             if (mesh_start_cfm.bcmc_idx >= NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX) {
+                rwnx_send_mesh_stop_req(rwnx_hw, rwnx_vif, &mesh_stop_cfm);
                 error = -EINVAL;
                 break;
             }
