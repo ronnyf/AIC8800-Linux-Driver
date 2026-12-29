@@ -1577,7 +1577,6 @@ static int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u
     u8 found = 0;
     struct list_head *phead, *plist;
     struct recv_msdu *prframe;
-    int ret;
 
     rwnx_vif = (struct rwnx_vif *)rx_priv->rwnx_vif;
     if (!rwnx_vif || !rwnx_vif->up) {
@@ -1633,9 +1632,7 @@ static int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u
 	AICWFDBG(LOGINFO, "flush:tid=%d", tid);
     preorder_ctrl->enable = false;
     spin_unlock_irqrestore(&preorder_ctrl->reord_list_lock, flags);
-    if (timer_pending(&preorder_ctrl->reord_timer))
-        ret = del_timer_sync(&preorder_ctrl->reord_timer);
-    cancel_work_sync(&preorder_ctrl->reord_timer_work);
+    del_timer(&preorder_ctrl->reord_timer);
     spin_unlock_bh(&rx_priv->stas_reord_lock);
 
     return 0;
@@ -1654,6 +1651,7 @@ void reord_deinit_sta(struct aicwf_rx_priv* rx_priv, struct reord_ctrl_info *reo
 
     spin_lock_bh(&rx_priv->stas_reord_lock);
     list_del_init(&reord_info->list);
+    spin_unlock_bh(&rx_priv->stas_reord_lock);
 
     for (i = 0; i < 8; i++) {
         preorder_ctrl = &reord_info->preorder_ctrl[i];
@@ -1672,7 +1670,6 @@ void reord_deinit_sta(struct aicwf_rx_priv* rx_priv, struct reord_ctrl_info *reo
         spin_unlock_bh(&preorder_ctrl->reord_list_lock);
     }
 
-    spin_unlock_bh(&rx_priv->stas_reord_lock);
     kfree(reord_info);
 }
 
@@ -2374,9 +2371,12 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
         //Check if monitor interface exists and is open
         rwnx_vif = rwnx_rx_get_vif(rwnx_hw, rwnx_hw->monitor_vif);
         if (!rwnx_vif) {
-            dev_err(rwnx_hw->dev, "Received monitor frame but there is no monitor interface open, skb->len:%u\n", skb->len);
-            dev_kfree_skb(skb);
-            goto end;
+            if (status == RX_STAT_MONITOR) {
+                dev_err(rwnx_hw->dev, "Received monitor frame but there is no monitor interface open, skb->len:%u\n", skb->len);
+                dev_kfree_skb(skb);
+                goto end;
+            }
+            goto check_len_update;
         }
 
         rwnx_rx_vector_convert(rwnx_hw,
@@ -2455,6 +2455,7 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
         }
     }
 
+check_len_update:
     /* Check if we need to update the length */
     if (status & RX_STAT_LEN_UPDATE) {
         if (rxdesc){
@@ -2856,6 +2857,7 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
 							pframe = reord_rxframe_alloc(&rx_priv_tmp->freeq_lock, &rx_priv_tmp->rxframes_freequeue);
 							if (!pframe) {
 								dev_kfree_skb(rx_skb);
+								__skb_queue_purge(&list);
 								return -1;
 							}
                             rx_skb->next = NULL;
@@ -2887,6 +2889,7 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
 								pframe = reord_rxframe_alloc(&rx_priv_tmp->freeq_lock, &rx_priv_tmp->rxframes_freequeue);
 								if (!pframe) {
 									dev_kfree_skb(rx_skb);
+									__skb_queue_purge(&list);
 									return -1;
 								}
                                 rx_skb->next = NULL;
