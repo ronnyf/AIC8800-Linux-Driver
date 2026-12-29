@@ -197,6 +197,7 @@ $(MODULE_NAME)-y := \
 	aic_vendor.o           \
 	aic_vendor_parse.o     \
         aic_priv_cmd.o         \
+        aic_priv_parse.o       \
 	aicwf_compat_8800dc.o  \
 	aicwf_compat_8800d80.o \
 	aicwf_compat_8800d80x2.o

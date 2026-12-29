@@ -52,3 +52,13 @@ target_include_directories(vendor_parse_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
 target_link_libraries(vendor_parse_test PRIVATE GTest::gtest_main)
 add_test(NAME vendor_parse_test COMMAND vendor_parse_test)
+
+configure_file(${DRIVER_DIR}/aic_priv_parse.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_priv_parse.c COPYONLY)
+
+add_executable(priv_parse_test priv_parse_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_priv_parse.c)
+target_include_directories(priv_parse_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(priv_parse_test PRIVATE GTest::gtest_main)
+add_test(NAME priv_parse_test COMMAND priv_parse_test)
