@@ -43,16 +43,6 @@ target_link_libraries(aic_userconfig_test PRIVATE GTest::gtest_main)
 add_test(NAME aic_userconfig_test COMMAND aic_userconfig_test)
 
 # Same configure_file trick as above (aicwf_debug.h shim).
-configure_file(${DRIVER_DIR}/aic_vendor_parse.c
-	${CMAKE_CURRENT_BINARY_DIR}/src/aic_vendor_parse.c COPYONLY)
-
-add_executable(vendor_parse_test vendor_parse_test.cc
-	${CMAKE_CURRENT_BINARY_DIR}/src/aic_vendor_parse.c)
-target_include_directories(vendor_parse_test PRIVATE
-	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
-target_link_libraries(vendor_parse_test PRIVATE GTest::gtest_main)
-add_test(NAME vendor_parse_test COMMAND vendor_parse_test)
-
 configure_file(${DRIVER_DIR}/aic_priv_parse.c
 	${CMAKE_CURRENT_BINARY_DIR}/src/aic_priv_parse.c COPYONLY)
 
@@ -91,6 +81,11 @@ add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
 add_test(NAME reorder_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/reorder_structural_check.sh
 		${DRIVER_DIR}/rwnx_rx.c)
+
+add_test(NAME mkeep_alive_removed_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/mkeep_alive_removed_check.sh
+		${DRIVER_DIR}/aic_vendor.c ${DRIVER_DIR}/aic_vendor.h
+		${DRIVER_DIR}/Makefile)
 
 add_test(NAME bus_thread_sleep_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/bus_thread_sleep_check.sh

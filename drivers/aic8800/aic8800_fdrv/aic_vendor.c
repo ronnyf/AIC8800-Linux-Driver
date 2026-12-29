@@ -1,5 +1,4 @@
 #include "aic_vendor.h"
-#include "aic_vendor_parse.h"
 #include "rwnx_defs.h"
 #include <linux/init.h>
 #include <linux/kernel.h>
@@ -39,85 +38,7 @@ enum apf_attributes {
 
 #endif
 
-static int aic_dev_start_mkeep_alive(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
-			u8 mkeep_alive_id, u8 *ip_pkt, u16 ip_pkt_len, u8 *src_mac, u8 *dst_mac, u32 period_msec)
-{
-	return -ENOTSUPP;
-}
-
-static int aic_dev_stop_mkeep_alive(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif, u8 mkeep_alive_id)
-{
-	int  res = -1;
-
-	/*
-	 * The mkeep_alive packet is for STA interface only; if the bss is configured as AP,
-	 * dongle shall reject a mkeep_alive request.
-	 */
-	if (rwnx_vif->wdev.iftype != NL80211_IFTYPE_STATION)
-		return res;
-
-	AICWFDBG(LOGINFO, "%s execution\n", __func__);
-
-	//add send stop keep alive
-	res = 0;
-	return res;
-}
-
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
-static int aicwf_vendor_start_mkeep_alive(struct wiphy *wiphy, struct wireless_dev *wdev,
-	const void *data, int len)
-{
-	int ret;
-	struct aic_mkeep_alive_req req;
-	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-	struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
-	gfp_t kflags = in_atomic() ? GFP_ATOMIC : GFP_KERNEL;
-	AICWFDBG(LOGINFO, "%s\n", __func__);
-
-	ret = aic_parse_mkeep_alive(data, len, kflags, &req);
-	if (ret)
-		return ret;
-
-	ret = aic_dev_start_mkeep_alive(rwnx_hw, rwnx_vif, req.id, req.ip_pkt,
-					req.ip_pkt_len, req.src_mac, req.dst_mac,
-					req.period_msec);
-	if (ret < 0)
-		AICWFDBG(LOGINFO, "start_mkeep_alive is failed ret: %d\n", ret);
-	kfree(req.ip_pkt);
-	return ret;
-}
-
-static int aicwf_vendor_stop_mkeep_alive(struct wiphy *wiphy, struct wireless_dev *wdev,
-	const void *data, int len)
-{
-	int ret = 0, rem, type;
-	u8 mkeep_alive_id = 0;
-	const struct nlattr *iter;
-	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-	struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
-
-	AICWFDBG(LOGINFO, "%s\n", __func__);
-	nla_for_each_attr(iter, data, len, rem) {
-		type = nla_type(iter);
-		switch (type) {
-		case MKEEP_ALIVE_ATTRIBUTE_ID:
-			mkeep_alive_id = nla_get_u8(iter);
-			break;
-		default:
-			pr_err("%s(%d), Unknown type: %d\n", __func__, __LINE__, type);
-			ret = -EINVAL;
-			break;
-		}
-	}
-
-	ret = aic_dev_stop_mkeep_alive(rwnx_hw, rwnx_vif, mkeep_alive_id);
-	if (ret < 0) {
-		AICWFDBG(LOGINFO, "stop_mkeep_alive is failed ret: %d\n", ret);
-	}
-
-	return ret;
-}
-
 static int aicwf_vendor_get_ver(struct wiphy *wiphy, struct wireless_dev *wdev,
 	const void *data, int len)
 {
@@ -320,8 +241,6 @@ static int aicwf_vendor_subcmd_get_feature_set(struct wiphy *wiphy, struct wirel
 	/*bit 18:WiFi Logger*/
 	feature |= WIFI_FEATURE_LOGGER;
 
-	/*bit 21:WiFi mkeep_alive*/
-	feature |= WIFI_FEATURE_MKEEP_ALIVE;
 
 	if (nla_put_u32(reply, ANDR_WIFI_ATTRIBUTE_NUM_FEATURE_SET, feature)) {
 		wiphy_err(wiphy, "%s put u32 error\n", __func__);
@@ -658,19 +577,6 @@ static int aicwf_vendor_sub_cmd_set_mac(struct wiphy *wiphy, struct wireless_dev
 #endif
 
 static const struct nla_policy
-aicwf_cfg80211_mkeep_alive_policy[MKEEP_ALIVE_ATTRIBUTE_MAX+1] = {
-	[0] = {.type = NLA_UNSPEC },
-	[MKEEP_ALIVE_ATTRIBUTE_ID]		= { .type = NLA_U8 },
-	[MKEEP_ALIVE_ATTRIBUTE_IP_PKT]		= { .type = NLA_MSECS },
-	[MKEEP_ALIVE_ATTRIBUTE_IP_PKT_LEN]	= { .type = NLA_U16 },
-	[MKEEP_ALIVE_ATTRIBUTE_SRC_MAC_ADDR]	= { .type = NLA_MSECS,
-							.len  = ETH_ALEN },
-	[MKEEP_ALIVE_ATTRIBUTE_DST_MAC_ADDR]	= { .type = NLA_MSECS,
-							.len  = ETH_ALEN },
-	[MKEEP_ALIVE_ATTRIBUTE_PERIOD_MSEC]	= { .type = NLA_U32 },
-};
-
-static const struct nla_policy
 aicwf_cfg80211_logger_policy[LOGGER_ATTRIBUTE_MAX + 1] = {
 	[0] = {.type = NLA_UNSPEC },
 	[LOGGER_ATTRIBUTE_DRIVER_VER] = { .type = NLA_BINARY },
@@ -713,36 +619,6 @@ static int aicwf_dump_interface(struct wiphy *wiphy,
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 
 const struct wiphy_vendor_command aicwf_vendor_cmd[] = {
-	{
-		{
-			.vendor_id = GOOGLE_OUI,
-			.subcmd = WIFI_OFFLOAD_SUBCMD_START_MKEEP_ALIVE
-		},
-		.flags = WIPHY_VENDOR_CMD_NEED_WDEV | WIPHY_VENDOR_CMD_NEED_NETDEV,
-		.doit = aicwf_vendor_start_mkeep_alive,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0)
-		.dumpit = aicwf_dump_interface,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
-		.policy = aicwf_cfg80211_mkeep_alive_policy,
-		.maxattr = MKEEP_ALIVE_ATTRIBUTE_MAX
-#endif
-	},
-	{
-		{
-			.vendor_id = GOOGLE_OUI,
-			.subcmd = WIFI_OFFLOAD_SUBCMD_STOP_MKEEP_ALIVE
-		},
-		.flags = WIPHY_VENDOR_CMD_NEED_WDEV | WIPHY_VENDOR_CMD_NEED_NETDEV,
-		.doit = aicwf_vendor_stop_mkeep_alive,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0)
-		.dumpit = aicwf_dump_interface,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
-		.policy = aicwf_cfg80211_mkeep_alive_policy,
-		.maxattr = MKEEP_ALIVE_ATTRIBUTE_MAX
-#endif
-	},
 	{
 		{
 			.vendor_id = GOOGLE_OUI,
