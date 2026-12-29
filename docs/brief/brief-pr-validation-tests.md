@@ -30,8 +30,9 @@ Premises corrected against today's code (base `2078cf8`):
 - #134 done (`4ab0fa4`) — `ctest` 5/5 on main (efuse usrdata parser + `command_strtoul` only; other #134 fixes are `argc` guards and the `kzalloc` one-liner, not extracted).
 - #132 done (`a7bb33d`) — `ctest` 6/6 on main; pool take/return tested, the `mdelay` removal itself is a deletion with no logic to test.
 - #137 done (`0968561`, local branch only) — `ctest` 2/2; bcmc/txpower extracted, staloss lock ordering structural.
-- #138 done (`15660fc`, local branch only) — `ctest` 1/1; three bound predicates extracted.
-- #139 done (`798cd2a`, local branch only, rebased on 138) — `ctest` 2/2; monitor predicate extracted, flush/deinit/purge structural.
+- #138 done (`93d09ee`, local branch only) — `ctest` 1/1; three bound predicates extracted.
+- #139 done (`9ad871d`, local branch only, rebased on 138) — `ctest` 2/2; monitor predicate extracted, flush/deinit/purge structural.
+- Review, round 1: 0 dispatches (main-loop direct review of `2078cf8..HEAD` + branch diffs) — 1 confirmed finding fixed (138 `remaining < 14` underflow guard, `93d09ee`; 139 rebased and re-verified). No other actionable findings.
 - #140 done (`f249748`, local branch only) — `ctest` 2/2; DOWN-branch sleep structural (no pure logic).
 - Divergences: structural `rg`-style checks (via shell scripts in ctest) stand in for behavioural tests where the fix is lock/kthread ordering (139 flush/deinit, 137 staloss, 140 DOWN sleep). Branch work is committed locally, not pushed (`implement` §4). Branch test skeletons duplicate main's `tests/` infra and will need reconciliation at merge.
 - Decisions (user, 2026-12-28): scope = merged PRs on main plus tests on each open PR branch; approach = extract pure helpers (no kernel-API shim layer); #136 = extract parser + `rwnx_atoi`; `build-check.sh` test dropped from scope.
