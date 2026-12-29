@@ -14,3 +14,84 @@ target_include_directories(md5_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
 target_link_libraries(md5_test PRIVATE GTest::gtest_main)
 add_test(NAME md5_test COMMAND md5_test)
+
+# rwnx_userconfig.c uses #include "aicwf_debug.h", which resolves next to
+# the source file before any -I dir, so the shim would never be picked up.
+# Compile a byte-identical copy from the build dir instead; its quoted
+# includes then fall through to the shim -I path.
+configure_file(${DRIVER_DIR}/rwnx_userconfig.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/rwnx_userconfig.c COPYONLY)
+
+add_executable(userconfig_test userconfig_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/rwnx_userconfig.c)
+target_include_directories(userconfig_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(userconfig_test PRIVATE GTest::gtest_main)
+add_test(NAME userconfig_test COMMAND userconfig_test)
+
+set(LOADFW_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic_load_fw)
+
+# Same configure_file trick as rwnx_userconfig.c above.
+configure_file(${LOADFW_DIR}/aic_userconfig.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_userconfig.c COPYONLY)
+
+add_executable(aic_userconfig_test aic_userconfig_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_userconfig.c)
+target_include_directories(aic_userconfig_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
+target_link_libraries(aic_userconfig_test PRIVATE GTest::gtest_main)
+add_test(NAME aic_userconfig_test COMMAND aic_userconfig_test)
+
+# Same configure_file trick as above (aicwf_debug.h shim).
+configure_file(${DRIVER_DIR}/aic_vendor_parse.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_vendor_parse.c COPYONLY)
+
+add_executable(vendor_parse_test vendor_parse_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_vendor_parse.c)
+target_include_directories(vendor_parse_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(vendor_parse_test PRIVATE GTest::gtest_main)
+add_test(NAME vendor_parse_test COMMAND vendor_parse_test)
+
+configure_file(${DRIVER_DIR}/aic_priv_parse.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_priv_parse.c COPYONLY)
+
+add_executable(priv_parse_test priv_parse_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_priv_parse.c)
+target_include_directories(priv_parse_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(priv_parse_test PRIVATE GTest::gtest_main)
+add_test(NAME priv_parse_test COMMAND priv_parse_test)
+
+add_executable(rxbuff_pool_test rxbuff_pool_test.cc
+	${LOADFW_DIR}/aic_rxbuff_pool.c)
+target_include_directories(rxbuff_pool_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
+target_link_libraries(rxbuff_pool_test PRIVATE GTest::gtest_main)
+add_test(NAME rxbuff_pool_test COMMAND rxbuff_pool_test)
+
+add_executable(fw_idx_test fw_idx_test.cc)
+target_include_directories(fw_idx_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_compile_definitions(fw_idx_test PRIVATE
+	NX_REMOTE_STA_MAX=32 NX_VIRT_DEV_MAX=4)
+target_link_libraries(fw_idx_test PRIVATE GTest::gtest_main)
+add_test(NAME fw_idx_test COMMAND fw_idx_test)
+
+add_test(NAME staloss_lock_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/staloss_lock_check.sh
+		${DRIVER_DIR}/rwnx_main.c)
+
+add_executable(rx_bounds_test rx_bounds_test.cc)
+target_include_directories(rx_bounds_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(rx_bounds_test PRIVATE GTest::gtest_main)
+add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
+
+add_test(NAME reorder_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/reorder_structural_check.sh
+		${DRIVER_DIR}/rwnx_rx.c)
+
+add_test(NAME bus_thread_sleep_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/bus_thread_sleep_check.sh
+		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic8800_fdrv/aicwf_usb.c)

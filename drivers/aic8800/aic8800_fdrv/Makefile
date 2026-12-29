@@ -186,6 +186,7 @@ $(MODULE_NAME)-y := \
 	rwnx_mod_params.o      \
 	rwnx_mesh.o            \
 	rwnx_platform.o        \
+	rwnx_userconfig.o      \
 	rwnx_pci.o             \
 	rwnx_dini.o            \
 	rwnx_v7.o              \
@@ -194,7 +195,9 @@ $(MODULE_NAME)-y := \
 	regdb.o                \
 	md5.o                  \
 	aic_vendor.o           \
+	aic_vendor_parse.o     \
         aic_priv_cmd.o         \
+        aic_priv_parse.o       \
 	aicwf_compat_8800dc.o  \
 	aicwf_compat_8800d80.o \
 	aicwf_compat_8800d80x2.o

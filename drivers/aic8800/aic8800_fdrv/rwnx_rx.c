@@ -15,6 +15,7 @@
 
 #include "rwnx_defs.h"
 #include "rwnx_rx.h"
+#include "rwnx_rx_bounds.h"
 #include "rwnx_tx.h"
 #include "rwnx_prof.h"
 #include "ipc_host.h"
@@ -2227,7 +2228,7 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
         sub_skb = NULL;
         while (skb->len > 16) {
             sublen = (skb->data[12]<<8)|(skb->data[13]);
-            if (sublen < 8 || sublen > skb->len - 14)
+            if (!rwnx_amsdu_subframe_valid(sublen, skb->len))
                 break;
             len_alligned = roundup(sublen + 14, 4);
             if (len_alligned > skb->len)

@@ -14,6 +14,7 @@
 #include <linux/ctype.h>
 #include <linux/capability.h>
 #include "rwnx_defs.h"
+#include "aic_priv_parse.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_debugfs.h"
 #include "rwnx_main.h"
@@ -133,14 +134,6 @@ typedef struct {
 
 typedef struct
 {
-	u8_l func;
-	u8_l cnt;
-	u8_l reserved[2];
-	u32_l usrdata[3]; // 3 words totally
-} cmd_ef_usrdata_t;
-
-typedef struct
-{
 	u32_l flash_read_addr;
 	u32_l flash_read_size;
 } cmd_check_flash_t;
@@ -230,40 +223,6 @@ static int parse_line (char *line, char *argv[])
 
 	return nargs;
 }
-
-static unsigned int command_strtoul(const char *cp, char **endp, unsigned int base)
-{
-	unsigned int result = 0, value, is_neg = 0;
-
-	if (*cp == '0') {
-		cp++;
-		if ((*cp == 'x') && isxdigit(cp[1])) {
-			base = 16;
-			cp++;
-		}
-		if (!base) {
-			base = 8;
-		}
-	}
-	if (!base) {
-		base = 10;
-	}
-	if (*cp == '-') {
-		is_neg = 1;
-		cp++;
-	}
-	while (isxdigit(*cp) && (value = isdigit(*cp) ? *cp - '0' : (islower(*cp) ? toupper(*cp) : *cp) - 'A' + 10) < base) {
-		result = result * base + value;
-		cp++;
-	}
-	if (is_neg)
-		result = (unsigned int)((int)result * (-1));
-
-	if (endp)
-		*endp = (char *)cp;
-	return result;
-}
-
 
 /*
  * aic_priv_cmd handers.
@@ -1029,26 +988,12 @@ static int aic_priv_cmd_rdwr_efuse_drvibit (struct rwnx_hw *rwnx_hw, int argc, c
 
 static int aic_priv_cmd_rdwr_efuse_usrdata (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
-	cmd_ef_usrdata_t cmd_ef_usrdata = {0};
+	cmd_ef_usrdata_t cmd_ef_usrdata;
+	int ret;
 
-	if (argc <= 1) { // read all
-		cmd_ef_usrdata.func = 0;
-		cmd_ef_usrdata.cnt = 3;
-	} else {
-		if (argc < 3)
-			return -EINVAL;
-		cmd_ef_usrdata.func = (u8_l)command_strtoul(argv[1], NULL, 10);
-		cmd_ef_usrdata.cnt = (u8_l)command_strtoul(argv[2], NULL, 10);
-		if (cmd_ef_usrdata.cnt > 3 ||
-		    (cmd_ef_usrdata.func == 1 && argc < 3 + cmd_ef_usrdata.cnt))
-			return -EINVAL;
-		if (cmd_ef_usrdata.func == 1) {
-			int idx;
-			for (idx = 0; idx < cmd_ef_usrdata.cnt; idx++) {
-				cmd_ef_usrdata.usrdata[idx] = (u32_l)command_strtoul(argv[3 + idx], NULL, 16);
-			}
-		}
-	}
+	ret = aic_priv_parse_efuse_usrdata(argc, argv, &cmd_ef_usrdata);
+	if (ret)
+		return ret;
 	rwnx_send_rftest_req(rwnx_hw, RDWR_EFUSE_USRDATA, sizeof(cmd_ef_usrdata), (u8_l *)&cmd_ef_usrdata, &cfm);
 	memcpy(command, &cfm.rftest_result[0], 12);
 	return 12;

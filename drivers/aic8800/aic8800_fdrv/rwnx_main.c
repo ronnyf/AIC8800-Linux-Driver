@@ -27,6 +27,7 @@
 #include <linux/random.h>
 #include <linux/timer.h>
 #include "rwnx_defs.h"
+#include "rwnx_fw_idx.h"
 #include "rwnx_dini.h"
 #include "rwnx_msg_tx.h"
 #include "reg_access.h"
@@ -3874,7 +3875,7 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
         case CO_OK:
         {
             u8 txq_status = 0;
-            if (apm_start_cfm.bcmc_idx >= NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX) {
+            if (!rwnx_bcmc_idx_valid(apm_start_cfm.bcmc_idx)) {
                 rwnx_send_apm_stop_req(rwnx_hw, rwnx_vif);
                 error = -EINVAL;
                 break;
@@ -6159,7 +6160,7 @@ static int rwnx_cfg80211_join_mesh(struct wiphy *wiphy, struct net_device *dev,
     /* Check the status */
     switch (mesh_start_cfm.status) {
         case CO_OK:
-            if (mesh_start_cfm.bcmc_idx >= NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX) {
+            if (!rwnx_bcmc_idx_valid(mesh_start_cfm.bcmc_idx)) {
                 rwnx_send_mesh_stop_req(rwnx_hw, rwnx_vif, &mesh_stop_cfm);
                 error = -EINVAL;
                 break;
