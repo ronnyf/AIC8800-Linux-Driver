@@ -891,7 +891,8 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 
     if (ieee80211_is_beacon(mgmt->frame_control)) {
         if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_MESH_POINT) &&
-            hw_rxhdr->flags_new_peer) {
+            hw_rxhdr->flags_new_peer &&
+            skb->len >= offsetof(struct ieee80211_mgmt, u.beacon.variable)) {
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0))
             cfg80211_notify_new_peer_candidate(rwnx_vif->ndev, mgmt->sa,
                                                mgmt->u.beacon.variable,
@@ -2140,7 +2141,7 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
         sub_skb = NULL;
         while (skb->len > 16) {
             sublen = (skb->data[12]<<8)|(skb->data[13]);
-            if (sublen < 6 || sublen > skb->len - 14)
+            if (sublen < 8 || sublen > skb->len - 14)
                 break;
             len_alligned = roundup(sublen + 14, 4);
             if (len_alligned > skb->len)
