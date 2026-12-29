@@ -1686,7 +1686,11 @@ int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val)
     struct rx_vector_2 *rx_vect2;
     struct rwnx_chanctx *ctxt;
 
-	if (RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_MONITOR)
+	/* AP_VLAN shares the vif union with AP; ap.sta_list aliases
+	 * ap_vlan.sta_4a (NULL), so the walk below would dereference
+	 * a NULL-based list head. */
+	if (RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_MONITOR ||
+	    RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_AP_VLAN)
 		return -EINVAL;
 	else if ((RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_STATION) ||
 			 (RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_P2P_CLIENT)) {
