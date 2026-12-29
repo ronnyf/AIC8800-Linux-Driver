@@ -111,6 +111,10 @@ static int aicwf_vendor_start_mkeep_alive(struct wiphy *wiphy, struct wireless_d
 			mkeep_alive_id = nla_get_u8(iter);
 			break;
 		case MKEEP_ALIVE_ATTRIBUTE_IP_PKT_LEN:
+			if (ip_pkt) {
+				ret = -EINVAL;
+				goto exit;
+			}
 			ip_pkt_len = nla_get_u16(iter);
 			if (ip_pkt_len > MKEEP_ALIVE_IP_PKT_MAX) {
 				ret = -EINVAL;
@@ -118,9 +122,17 @@ static int aicwf_vendor_start_mkeep_alive(struct wiphy *wiphy, struct wireless_d
 			}
 			break;
 		case MKEEP_ALIVE_ATTRIBUTE_IP_PKT:
+			if (ip_pkt) {
+				ret = -EINVAL;
+				goto exit;
+			}
 			if (!ip_pkt_len) {
 				ret = -EINVAL;
 				AICWFDBG(LOGINFO, "ip packet length is 0\n");
+				goto exit;
+			}
+			if (nla_len(iter) < ip_pkt_len) {
+				ret = -EINVAL;
 				goto exit;
 			}
 			ip_pkt = (u8 *)kzalloc(ip_pkt_len, kflags);
@@ -276,7 +288,8 @@ static int aicwf_vendor_subcmd_get_channel_list(struct wiphy *wiphy, struct wire
 		channel_list[i] = rwnx_band_2GHz->channels[i].center_freq;
 
 	for (; rwnx_hw->band_5g_support && i < num_channels; i++)
-		channel_list[i] = rwnx_band_5GHz->channels[i].center_freq;
+		channel_list[i] = rwnx_band_5GHz->channels[
+			i - rwnx_band_2GHz->n_channels].center_freq;
 
 	payload = sizeof(num_channels) + sizeof(int) * num_channels + 4;
 
