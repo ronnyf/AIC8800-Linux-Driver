@@ -1306,10 +1306,8 @@ static int rwnx_close(struct net_device *dev)
         rwnx_hw->scan_request = NULL;
 		ret = rwnx_send_scanu_cancel_req(rwnx_hw, NULL);
 		mdelay(35);//make sure firmware take affect
-		if (ret) {
+		if (ret)
 			AICWFDBG(LOGERROR, "scanu_cancel fail\n");
-			return ret;
-		}
     }
 
 #if defined(AICWF_USB_SUPPORT)
@@ -2056,13 +2054,6 @@ static struct wireless_dev *rwnx_virtual_interface_add(struct rwnx_hw *rwnx_hw,
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
     if (rwnx_hw->is_p2p_alive == 0) {
-        #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-        init_timer(&rwnx_hw->p2p_alive_timer);
-        rwnx_hw->p2p_alive_timer.data = (unsigned long)vif;
-        rwnx_hw->p2p_alive_timer.function = aicwf_p2p_alive_timeout;
-        #else
-        timer_setup(&rwnx_hw->p2p_alive_timer, aicwf_p2p_alive_timeout, 0);
-        #endif
         rwnx_hw->is_p2p_alive = 0;
         rwnx_hw->is_p2p_connected = 0;
         rwnx_hw->p2p_dev_vif = vif;
@@ -2182,6 +2173,12 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 
 	AICWFDBG(LOGINFO, "del_iface: %p, %x\n",wdev, wdev->address[5]);
 
+	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
+		if (timer_pending(&rwnx_hw->p2p_alive_timer))
+			del_timer_sync(&rwnx_hw->p2p_alive_timer);
+		rwnx_hw->p2p_dev_vif = NULL;
+	}
+
     if (!dev || !rwnx_vif->ndev) {
 #if 0
 	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
@@ -2253,7 +2250,11 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
     struct rwnx_vif *vif = netdev_priv(dev);
     struct mm_add_if_cfm add_if_cfm;
     bool_l p2p = false;
+    enum nl80211_iftype old_type = vif->wdev.iftype;
     int ret;
+
+    if (type == NL80211_IFTYPE_AP_VLAN)
+        return -EPERM;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 	AICWFDBG(LOGINFO, "change_if: %d to %d, %d, %d\r\n", vif->wdev.iftype, type, NL80211_IFTYPE_P2P_CLIENT, NL80211_IFTYPE_STATION);
@@ -2274,41 +2275,7 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
     }
 #endif
 
-    // Reset to default case (i.e. not monitor)
-    dev->type = ARPHRD_ETHER;
-    dev->netdev_ops = &rwnx_netdev_ops;
-
-    switch (type) {
-    case NL80211_IFTYPE_STATION:
-    case NL80211_IFTYPE_P2P_CLIENT:
-        vif->sta.ap = NULL;
-        vif->sta.tdls_sta = NULL;
-        vif->sta.external_auth = false;
-        break;
-    case NL80211_IFTYPE_MESH_POINT:
-        INIT_LIST_HEAD(&vif->ap.mpath_list);
-        INIT_LIST_HEAD(&vif->ap.proxy_list);
-        vif->ap.create_path = false;
-        vif->ap.generation = 0;
-        fallthrough;
-    case NL80211_IFTYPE_AP:
-    case NL80211_IFTYPE_P2P_GO:
-        INIT_LIST_HEAD(&vif->ap.sta_list);
-        memset(&vif->ap.bcn, 0, sizeof(vif->ap.bcn));
-        break;
-    case NL80211_IFTYPE_AP_VLAN:
-        return -EPERM;
-    case NL80211_IFTYPE_MONITOR:
-        dev->type = ARPHRD_IEEE80211_RADIOTAP;
-        dev->netdev_ops = &rwnx_netdev_monitor_ops;
-        break;
-    default:
-        break;
-    }
-
     vif->wdev.iftype = type;
-    if (params->use_4addr != -1)
-        vif->use_4addr = params->use_4addr;
     if (type == NL80211_IFTYPE_P2P_CLIENT || type == NL80211_IFTYPE_P2P_GO){
         p2p = true;
     }
@@ -2333,6 +2300,7 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 #else
             if ((ret = rwnx_send_scanu_cancel_req(vif->rwnx_hw, NULL))) {
                 AICWFDBG(LOGERROR, "scanu_cancel fail\n");
+                vif->wdev.iftype = old_type;
                 return ret;
             }
 #endif
@@ -2340,20 +2308,29 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 
 	    if ((ret = rwnx_send_remove_if(vif->rwnx_hw, vif->vif_index, false))) {
 			AICWFDBG(LOGERROR, "remove_if fail\n");
+            vif->wdev.iftype = old_type;
 	        return ret;
 	    }
 		vif->rwnx_hw->vif_table[vif->vif_index] = NULL;
 		memset(vif->key, 0, sizeof(vif->key));
 		AICWFDBG(LOGINFO, "change_if from %d \n", vif->vif_index);
-	    if ((ret = rwnx_send_add_if(vif->rwnx_hw, vif->wdev.address,
-	                                              RWNX_VIF_TYPE(vif), p2p, &add_if_cfm))) {
-	            AICWFDBG(LOGERROR, "add if fail\n");
-	            return ret;
-	    }
-	    if (add_if_cfm.status != 0) {
-				AICWFDBG(LOGERROR, "add if status fail\n");
-	            return -EIO;
-	    }
+	    ret = rwnx_send_add_if(vif->rwnx_hw, vif->wdev.address,
+	                           RWNX_VIF_TYPE(vif), p2p, &add_if_cfm);
+        if (!ret && add_if_cfm.status != 0) {
+            AICWFDBG(LOGERROR, "add if status fail\n");
+            ret = -EIO;
+        } else if (ret) {
+            AICWFDBG(LOGERROR, "add if fail\n");
+        }
+        if (ret) {
+            vif->wdev.iftype = old_type;
+            spin_lock_bh(&vif->rwnx_hw->cb_lock);
+            vif->up = false;
+            vif->rwnx_hw->vif_started--;
+            vif->vif_index = RWNX_INVALID_VIF;
+            spin_unlock_bh(&vif->rwnx_hw->cb_lock);
+            return ret;
+        }
 
 		AICWFDBG(LOGINFO, "change_if to %d \n", add_if_cfm.inst_nbr);
 	    /* Save the index retrieved from LMAC */
@@ -2362,6 +2339,39 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 	    vif->rwnx_hw->vif_table[add_if_cfm.inst_nbr] = vif;
 	    spin_unlock_bh(&vif->rwnx_hw->cb_lock);
 	}
+
+    // Reset to default case (i.e. not monitor)
+    dev->type = ARPHRD_ETHER;
+    dev->netdev_ops = &rwnx_netdev_ops;
+
+    switch (type) {
+    case NL80211_IFTYPE_STATION:
+    case NL80211_IFTYPE_P2P_CLIENT:
+        vif->sta.ap = NULL;
+        vif->sta.tdls_sta = NULL;
+        vif->sta.external_auth = false;
+        break;
+    case NL80211_IFTYPE_MESH_POINT:
+        INIT_LIST_HEAD(&vif->ap.mpath_list);
+        INIT_LIST_HEAD(&vif->ap.proxy_list);
+        vif->ap.create_path = false;
+        vif->ap.generation = 0;
+        fallthrough;
+    case NL80211_IFTYPE_AP:
+    case NL80211_IFTYPE_P2P_GO:
+        INIT_LIST_HEAD(&vif->ap.sta_list);
+        memset(&vif->ap.bcn, 0, sizeof(vif->ap.bcn));
+        break;
+    case NL80211_IFTYPE_MONITOR:
+        dev->type = ARPHRD_IEEE80211_RADIOTAP;
+        dev->netdev_ops = &rwnx_netdev_monitor_ops;
+        break;
+    default:
+        break;
+    }
+
+    if (params->use_4addr != -1)
+        vif->use_4addr = params->use_4addr;
 
     if (type == NL80211_IFTYPE_MONITOR) {
         vif->rwnx_hw->monitor_vif = vif->vif_index;
@@ -2533,8 +2543,11 @@ static int rwnx_cfg80211_scan(struct wiphy *wiphy,
 	}
 
     rwnx_hw->scan_request = request;
-    if ((error = rwnx_send_scanu_req(rwnx_hw, rwnx_vif, request)))
+    if ((error = rwnx_send_scanu_req(rwnx_hw, rwnx_vif, request))) {
+        rwnx_hw->scan_request = NULL;
+        rwnx_hw->scanning = 0;
         return error;
+    }
 
     return 0;
 }
@@ -2771,6 +2784,8 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
     struct sm_connect_cfm sm_connect_cfm;
     int error = 0;
+    int prev_state = atomic_read(&rwnx_vif->drv_conn_state);
+    int p2p_connected = rwnx_hw->is_p2p_connected;
     int is_wep = ((sme->crypto.cipher_group == WLAN_CIPHER_SUITE_WEP40) ||
 	                (sme->crypto.cipher_group == WLAN_CIPHER_SUITE_WEP104) ||
 	                (sme->crypto.ciphers_pairwise[0] == WLAN_CIPHER_SUITE_WEP40) ||
@@ -2780,17 +2795,17 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 
 #if 1
 
+	if((int)atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_DISCONNECTING||
+		(int)atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_CONNECTING) {
+		AICWFDBG(LOGERROR, "%s driver is disconnecting or connecting ,return it \r\n", __func__);
+		return -EBUSY;
+	}
+
 	if((int)atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_CONNECTED) {
 		AICWFDBG(LOGDEBUG, "%s this connection is roam \r\n", __func__);
 		rwnx_vif->sta.is_roam = true;
 	}else{
 		rwnx_vif->sta.is_roam = false;
-	}
-
-	if((int)atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_DISCONNECTING||
-		(int)atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_CONNECTING) {
-		AICWFDBG(LOGERROR, "%s driver is disconnecting or connecting ,return it \r\n", __func__);
-		return 0;
 	}
 #endif
 
@@ -2856,7 +2871,8 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
     else if ((sme->auth_type == NL80211_AUTHTYPE_SAE) &&
              !(sme->flags & CONNECT_REQ_EXTERNAL_AUTH_SUPPORT)) {
         netdev_err(dev, "Doesn't support SAE without external authentication\n");
-        return -EINVAL;
+        error = -EINVAL;
+        goto error;
     }
 #endif
 
@@ -2872,7 +2888,7 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 
     /* Forward the information to the LMAC */
     if ((error = rwnx_send_sm_connect_req(rwnx_hw, rwnx_vif, sme, &sm_connect_cfm)))
-        return error;
+        goto error;
 
     // Check the status
     switch (sm_connect_cfm.status)
@@ -2891,6 +2907,12 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
             break;
     }
 
+    if (error)
+        goto error;
+    return 0;
+error:
+    rwnx_set_conn_state(&rwnx_vif->drv_conn_state, prev_state);
+    rwnx_hw->is_p2p_connected = p2p_connected;
     return error;
 }
 
@@ -2903,6 +2925,8 @@ static int rwnx_cfg80211_disconnect(struct wiphy *wiphy, struct net_device *dev,
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
+    int prev_state = atomic_read(&rwnx_vif->drv_conn_state);
+    int error;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 	AICWFDBG(LOGINFO, "%s drv_vif_index:%d disconnect reason:%d \r\n",
@@ -2930,7 +2954,10 @@ static int rwnx_cfg80211_disconnect(struct wiphy *wiphy, struct net_device *dev,
 		#ifdef CONFIG_USE_WIRELESS_EXT
 		memset(rwnx_hw->wext_essid, 0, 33);
 		#endif
-		return(rwnx_send_sm_disconnect_req(rwnx_hw, rwnx_vif, reason_code));
+		error = rwnx_send_sm_disconnect_req(rwnx_hw, rwnx_vif, reason_code);
+		if (error)
+			rwnx_set_conn_state(&rwnx_vif->drv_conn_state, prev_state);
+		return error;
 	}
 #if 0
     else{
@@ -8695,6 +8722,14 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
         goto err_add_interface;
     }
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
+    init_timer(&rwnx_hw->p2p_alive_timer);
+    rwnx_hw->p2p_alive_timer.data = (unsigned long)vif;
+    rwnx_hw->p2p_alive_timer.function = aicwf_p2p_alive_timeout;
+#else
+    timer_setup(&rwnx_hw->p2p_alive_timer, aicwf_p2p_alive_timeout, 0);
+#endif
+
 #if 0
     wiphy_info(wiphy, "New interface create %s", vif->ndev->name);
 #endif
@@ -8719,13 +8754,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
         //wiphy_info(wiphy, "New interface create %s", vif->ndev->name);
         AICWFDBG(LOGINFO, "New interface create %s \r\n", vif->ndev->name);
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-        init_timer(&rwnx_hw->p2p_alive_timer);
-        rwnx_hw->p2p_alive_timer.data = (unsigned long)vif;
-        rwnx_hw->p2p_alive_timer.function = aicwf_p2p_alive_timeout;
-#else
-        timer_setup(&rwnx_hw->p2p_alive_timer, aicwf_p2p_alive_timeout, 0);
-#endif
         rwnx_hw->is_p2p_alive = 0;
         rwnx_hw->is_p2p_connected = 0;
         atomic_set(&rwnx_hw->p2p_alive_timer_count, 0);
@@ -8814,6 +8842,8 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 	flush_workqueue(rwnx_hw->apmStaloss_wq);
 	destroy_workqueue(rwnx_hw->apmStaloss_wq);
 
+    if (timer_pending(&rwnx_hw->p2p_alive_timer))
+        del_timer_sync(&rwnx_hw->p2p_alive_timer);
     rwnx_wdev_unregister(rwnx_hw);
 	if(rwnx_hw->wiphy){
 		AICWFDBG(LOGINFO, "%s wiphy_unregister \r\n", __func__);
