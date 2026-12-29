@@ -14,7 +14,7 @@ if [ -z "$KDIR" ]; then
     if [ -d "/lib/modules/$(uname -r)/build" ]; then
         KDIR="/lib/modules/$(uname -r)/build"
     else
-        KDIR=$(ls -d /lib/modules/*/build /usr/lib/modules/*/build 2>/dev/null | sort -V | tail -1)
+        KDIR=$(for d in /lib/modules/*/build /usr/lib/modules/*/build; do [ -d "$d" ] && echo "$d"; done | sort -V | tail -1)
     fi
 fi
 [ -n "$KDIR" ] && [ -d "$KDIR" ] || {
