@@ -78,20 +78,6 @@ target_compile_definitions(fw_idx_test PRIVATE
 target_link_libraries(fw_idx_test PRIVATE GTest::gtest_main)
 add_test(NAME fw_idx_test COMMAND fw_idx_test)
 
-add_test(NAME staloss_lock_check
-	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/staloss_lock_check.sh
-		${DRIVER_DIR}/rwnx_main.c)
-
-add_executable(rx_bounds_test rx_bounds_test.cc)
-target_include_directories(rx_bounds_test PRIVATE
-	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
-target_link_libraries(rx_bounds_test PRIVATE GTest::gtest_main)
-add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
-
-add_test(NAME reorder_structural_check
-	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/reorder_structural_check.sh
-		${DRIVER_DIR}/rwnx_rx.c)
-
 add_executable(probe_err_test probe_err_test.cc)
 target_include_directories(probe_err_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
@@ -106,6 +92,21 @@ add_test(NAME probe_err_structural_check
 		${DRIVER_DIR}/aicwf_compat_8800d80.c
 		${DRIVER_DIR}/aicwf_compat_8800d80x2.c
 		${DRIVER_DIR}/aicwf_compat_8800dc.c)
+
+
+add_test(NAME staloss_lock_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/staloss_lock_check.sh
+		${DRIVER_DIR}/rwnx_main.c)
+
+add_executable(rx_bounds_test rx_bounds_test.cc)
+target_include_directories(rx_bounds_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(rx_bounds_test PRIVATE GTest::gtest_main)
+add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
+
+add_test(NAME reorder_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/reorder_structural_check.sh
+		${DRIVER_DIR}/rwnx_rx.c)
 
 add_test(NAME bus_thread_sleep_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/bus_thread_sleep_check.sh
