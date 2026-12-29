@@ -1583,7 +1583,11 @@ static int rwnx_do_ioctl(struct net_device *net, struct ifreq *req, int cmd)
             break;
         case (SIOCDEVPRIVATE+1):
             AICWFDBG(LOGINFO, "IOCTL PRIVATE\n");
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
+            ret = android_priv_cmd(net, req, data, cmd);
+#else
             ret = android_priv_cmd(net, req, cmd);
+#endif
 	    break;
         default:
             ret = -EOPNOTSUPP;

@@ -56,7 +56,12 @@ typedef struct _compat_android_wifi_priv_cmd {
 } compat_android_wifi_priv_cmd;
 #endif /* CONFIG_COMPAT */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
+int android_priv_cmd(struct net_device *net, struct ifreq *ifr,
+		     void __user *data, int cmd);
+#else
 int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd);
+#endif
 int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val);
 
 
