@@ -27,7 +27,7 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Extract version from tag
         id: version
@@ -94,20 +94,23 @@ jobs:
               -czf "${TARBALL}" -C _stage "${PKGDIR}"
           rm -rf _stage
 
+          SHA256=$(sha256sum "${TARBALL}" | awk '{print $1}')
           echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
           ls -lh "${TARBALL}"
 
       - name: Patch PKGBUILD with tag version
         run: |
           sed -i "s/^pkgver=.*/pkgver=${{ steps.version.outputs.pkgver }}/" PKGBUILD
           sed -i "s/^pkgrel=.*/pkgrel=${{ steps.version.outputs.pkgrel }}/" PKGBUILD
-          grep -E '^(pkgname|pkgver|pkgrel)=' PKGBUILD
+          sed -i "s/^sha256sums=.*/sha256sums=('${{ steps.tarball.outputs.sha256 }}')/" PKGBUILD
+          grep -E '^(pkgname|pkgver|pkgrel|sha256sums)=' PKGBUILD
 
       - name: Build pacman package
         id: pacman
         run: |
           chown -R builder:builder .
-          sudo -u builder makepkg --noconfirm --skipchecksums --nodeps -f
+          sudo -u builder makepkg --noconfirm --nodeps -f
           PKGFILE=$(ls aic8800-fdrv-dkms-*.pkg.tar.zst | head -1)
           [ -n "$PKGFILE" ] || { echo "ERROR: no .pkg.tar.zst produced"; exit 1; }
           echo "pkg=${PKGFILE}" >> "$GITHUB_OUTPUT"
@@ -121,7 +124,7 @@ jobs:
           cat .SRCINFO
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: ${{ github.ref_name }}
           name: "Release ${{ steps.version.outputs.version }}"
@@ -162,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Download the release source tarball
         env:
@@ -189,7 +192,7 @@ jobs:
           echo "deb=${DEB}" >> "$GITHUB_OUTPUT"
 
       - name: Append the .deb to the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: ${{ github.ref_name }}
           append_body: true

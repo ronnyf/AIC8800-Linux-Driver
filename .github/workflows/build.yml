@@ -43,7 +43,7 @@ jobs:
           pacman -Sy --noconfirm --needed git bc cpio ${{ matrix.package }}
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Resolve kernel build directory
         id: kernel
@@ -141,7 +141,7 @@ jobs:
             build-essential bc kmod git ca-certificates ${{ matrix.headers }}
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Resolve kernel build directory
         id: kernel
@@ -258,7 +258,7 @@ jobs:
           pacman -S --noconfirm --needed clang llvm lld
 
       - name: Checkout driver
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: driver
 
