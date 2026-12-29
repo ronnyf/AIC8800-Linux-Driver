@@ -8395,34 +8395,6 @@ static void rf_config(struct rwnx_hw *rwnx_hw)
     }
 }
 #endif
-#if 0
-static int start_from_bootrom(struct rwnx_hw *rwnx_hw)
-{
-    int ret = 0;
-
-	/* memory access */
-#ifdef CONFIG_ROM_PATCH_EN
-	const u32 rd_addr = ROM_FMAC_FW_ADDR;
-	const u32 fw_addr = ROM_FMAC_FW_ADDR;
-#else
-	const u32 rd_addr = RAM_FMAC_FW_ADDR;
-	const u32 fw_addr = RAM_FMAC_FW_ADDR;
-#endif
-	struct dbg_mem_read_cfm rd_cfm;
-	AICWFDBG(LOGINFO, "Read FW mem: %08x\n", rd_addr);
-	if ((ret = rwnx_send_dbg_mem_read_req(rwnx_hw, rd_addr, &rd_cfm))) {
-		return ret;
-	}
-	AICWFDBG(LOGINFO, "cfm: [%08x] = %08x\n", rd_cfm.memaddr, rd_cfm.memdata);
-
-	/* fw start */
-	AICWFDBG(LOGINFO, "Start app: %08x\n", fw_addr);
-	if ((ret = rwnx_send_dbg_start_app_req(rwnx_hw, fw_addr, HOST_START_APP_AUTO))) {
-		return ret;
-	}
-	return 0;
-}
-#endif
 /**
  *
  */
