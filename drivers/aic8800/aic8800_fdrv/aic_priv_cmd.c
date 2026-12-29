@@ -1681,7 +1681,6 @@ static int handle_private_cmd(struct net_device *net, char *command, u32 cmd_len
 
 
 struct ieee80211_regdomain *getRegdomainFromRwnxDB(struct wiphy *wiphy, char *alpha2);
-struct ieee80211_regdomain *getRegdomainFromRwnxDBIndex(struct wiphy *wiphy, int index);
 extern int reg_regdb_size;
 
 #ifdef CONFIG_SET_VENDOR_EXTENSION_IE
@@ -1895,16 +1894,6 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 			ret = -EINVAL;
 			goto exit;
 		}
-#if 0
-		for(index = 0; index < reg_regdb_size; index++){
-			regdomain = getRegdomainFromRwnxDBIndex(vif->rwnx_hw->wiphy, index);
-			if((ret = regulatory_set_wiphy_regd(vif->rwnx_hw->wiphy, regdomain))){
-				AICWFDBG(LOGERROR, "regulatory_set_wiphy_regd fail \r\n");
-			}else{
-				AICWFDBG(LOGINFO, "regulatory_set_wiphy_regd ok \r\n");
-			}
-		}
-#endif
 		AICWFDBG(LOGINFO, "%s country code:%c%c\n", __func__, toupper(country[0]), toupper(country[1]));
 		regdomain = getRegdomainFromRwnxDB(vif->rwnx_hw->wiphy, country);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)

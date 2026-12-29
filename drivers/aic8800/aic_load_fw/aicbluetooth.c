@@ -1093,19 +1093,19 @@ void rwnx_plat_userconfig_parsing(char *buffer, int size){
 		//Fill data to command and value
 		if(parse_state == PRINT){
 			command[0] = 0x01;
-			value[char_counter] = buffer[i];
-			char_counter++;
+			if (char_counter < sizeof(value) - 1)
+				value[char_counter++] = buffer[i];
 		}else if(parse_state == CMD){
 			if(command[0] != 0 && buffer[i] == '='){
 				parse_state = GET_VALUE;
 				char_counter = 0;
 				continue;
 			}
-			command[char_counter] = buffer[i];
-			char_counter++;
+			if (char_counter < sizeof(command) - 1)
+				command[char_counter++] = buffer[i];
 		}else if(parse_state == GET_VALUE){
-			value[char_counter] = buffer[i];
-			char_counter++;
+			if (char_counter < sizeof(value) - 1)
+				value[char_counter++] = buffer[i];
 		}
 	}
 
