@@ -8,6 +8,7 @@
 
 #include <linux/usb.h>
 #include <linux/kthread.h>
+#include <linux/sched.h>
 #include <linux/vmalloc.h>
 #include "aicwf_txrxif.h"
 #include "aicwf_usb.h"
@@ -768,7 +769,6 @@ static int aicwf_usb_submit_rx_urb(struct aic_usb_dev *usb_dev,
         aicwf_prealloc_rxbuff_free(rx_buff, &usb_dev->rx_priv->rxbuff_lock);
         aicwf_usb_rx_buf_put(usb_dev, usb_buf);
 
-        msleep(100);
 	    return -1;
     }else{
     	atomic_inc(&rx_urb_cnt);
@@ -827,7 +827,6 @@ static int aicwf_usb_submit_rx_urb(struct aic_usb_dev *usb_dev,
         usb_buf->skb = NULL;
         aicwf_usb_rx_buf_put(usb_dev, usb_buf);
 
-        msleep(100);
         return -1;
     }else{
         atomic_inc(&rx_urb_cnt);
@@ -899,8 +898,7 @@ static int aicwf_usb_submit_msg_rx_urb(struct aic_usb_dev *usb_dev,
         aicwf_dev_skb_free(usb_buf->skb);
         usb_buf->skb = NULL;
         aicwf_usb_msg_rx_buf_put(usb_dev, usb_buf);
-
-        msleep(100);
+        return -1;
     }
     return 0;
 }
@@ -918,8 +916,7 @@ static void aicwf_usb_msg_rx_submit_all_urb(struct aic_usb_dev *usb_dev)
     while((usb_buf = aicwf_usb_msg_rx_buf_get(usb_dev)) != NULL) {
         if (aicwf_usb_submit_msg_rx_urb(usb_dev, usb_buf)) {
             AICWFDBG(LOGERROR, "usb msg rx refill fail\n");
-            if (usb_dev->state != USB_UP_ST)
-                return;
+            return;
         }
     }
 }
@@ -1261,7 +1258,7 @@ int usb_bustx_thread(void *data)
 	AICWFDBG(LOGINFO, "%s the current pid is:%d\n", __func__, current->pid);
 
 
-    while (1) {
+    while (!kthread_should_stop()) {
 		#if 0
         if(kthread_should_stop()) {
             usb_err("usb bustx thread stop 2\n");
@@ -1271,7 +1268,8 @@ int usb_bustx_thread(void *data)
         if (!wait_for_completion_interruptible(&bus->bustx_trgg)) {
             if(usbdev->bus_if->state == BUS_DOWN_ST){
 				AICWFDBG(LOGINFO, "usb bustx thread will to stop\n");
-                break;
+                schedule_timeout_interruptible(1);
+                continue;
 			}
             #ifdef CONFIG_USB_TX_AGGR
             if ((usbdev->tx_post_count > 0) || !aicwf_is_framequeue_empty(&usbdev->tx_priv->txq))
@@ -1326,7 +1324,7 @@ int usb_busrx_thread(void *data)
 	AICWFDBG(LOGINFO, "%s the rt_priority of current thread is:%d\n", __func__, current->rt_priority);
 	AICWFDBG(LOGINFO, "%s the current pid is:%d\n", __func__, current->pid);
 
-    while (1) {
+    while (!kthread_should_stop()) {
 #if 0
         if(kthread_should_stop()) {
             usb_err("usb busrx thread stop 2\n");
@@ -1337,7 +1335,8 @@ int usb_busrx_thread(void *data)
         if (!wait_for_completion_interruptible(&bus_if->busrx_trgg)) {
             if(bus_if->state == BUS_DOWN_ST){
 				AICWFDBG(LOGINFO, "usb busrx thread will to stop\n");
-				break;
+				schedule_timeout_interruptible(1);
+				continue;
             }
 			//rx_priv->rx_thread_working = 1;//AIDEN
             aicwf_process_rxframes(rx_priv);
@@ -1373,7 +1372,7 @@ int usb_msg_busrx_thread(void *data)
 
 
 
-    while (1) {
+    while (!kthread_should_stop()) {
 #if 0
         if(kthread_should_stop()) {
             usb_err("usb msg busrx thread stop\n");
@@ -1383,7 +1382,8 @@ int usb_msg_busrx_thread(void *data)
         if (!wait_for_completion_interruptible(&bus_if->msg_busrx_trgg)) {
             if(bus_if->state == BUS_DOWN_ST){
 		AICWFDBG(LOGINFO, "usb msg busrx thread will to stop\n");
-                break;
+                schedule_timeout_interruptible(1);
+                continue;
 	    }
             aicwf_process_msg_rxframes(rx_priv);
         }
