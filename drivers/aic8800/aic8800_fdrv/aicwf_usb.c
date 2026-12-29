@@ -8,6 +8,7 @@
 
 #include <linux/usb.h>
 #include <linux/kthread.h>
+#include <linux/sched.h>
 #include <linux/vmalloc.h>
 #include "aicwf_txrxif.h"
 #include "aicwf_usb.h"
@@ -1267,6 +1268,7 @@ int usb_bustx_thread(void *data)
         if (!wait_for_completion_interruptible(&bus->bustx_trgg)) {
             if(usbdev->bus_if->state == BUS_DOWN_ST){
 				AICWFDBG(LOGINFO, "usb bustx thread will to stop\n");
+                schedule_timeout_interruptible(1);
                 continue;
 			}
             #ifdef CONFIG_USB_TX_AGGR
@@ -1333,6 +1335,7 @@ int usb_busrx_thread(void *data)
         if (!wait_for_completion_interruptible(&bus_if->busrx_trgg)) {
             if(bus_if->state == BUS_DOWN_ST){
 				AICWFDBG(LOGINFO, "usb busrx thread will to stop\n");
+				schedule_timeout_interruptible(1);
 				continue;
             }
 			//rx_priv->rx_thread_working = 1;//AIDEN
@@ -1379,6 +1382,7 @@ int usb_msg_busrx_thread(void *data)
         if (!wait_for_completion_interruptible(&bus_if->msg_busrx_trgg)) {
             if(bus_if->state == BUS_DOWN_ST){
 		AICWFDBG(LOGINFO, "usb msg busrx thread will to stop\n");
+                schedule_timeout_interruptible(1);
                 continue;
 	    }
             aicwf_process_msg_rxframes(rx_priv);
