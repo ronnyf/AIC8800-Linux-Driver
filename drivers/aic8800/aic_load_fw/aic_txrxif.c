@@ -34,9 +34,11 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 
     if (!dev) {
         txrx_err("device not found\n");
-        return -1;
+        return -ENODEV;
     }
     bus_if = dev_get_drvdata(dev);
+    if (!bus_if)
+        return -ENODEV;
     #if defined CONFIG_USB_SUPPORT && defined CONFIG_USB_NO_TRANS_DMA_MAP
     #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 35))
     bus_if->cmd_buf = usb_alloc_coherent(bus_if->bus_priv.usb->udev, CMD_BUF_MAX, (in_interrupt() ? GFP_ATOMIC : GFP_KERNEL), &bus_if->bus_priv.usb->cmd_dma_trans_addr);
@@ -63,12 +65,14 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
     if (IS_ERR(bus_if->bustx_thread)) {
         bus_if->bustx_thread  = NULL;
         txrx_err("aicwf_bustx_thread run fail\n");
+        ret = -ENOMEM;
         goto fail;
     }
 
     if (IS_ERR(bus_if->busrx_thread)) {
         bus_if->busrx_thread  = NULL;
-        txrx_err("aicwf_bustx_thread run fail\n");
+        txrx_err("aicwf_busrx_thread run fail\n");
+        ret = -ENOMEM;
         goto fail;
     }
 
@@ -90,8 +94,20 @@ void aicwf_bus_deinit(struct device *dev)
     }
     AICWFDBG(LOGINFO, "%s", __func__);
 
-	mdelay(500);
     bus_if = dev_get_drvdata(dev);
+    if (!bus_if) {
+        txrx_err("bus not found\n");
+        return;
+    }
+
+    if (bus_if->busrx_thread) {
+        complete_all(&bus_if->busrx_trgg);
+        send_sig(SIGTERM, bus_if->busrx_thread, 1);
+        kthread_stop(bus_if->busrx_thread);
+        bus_if->busrx_thread = NULL;
+    }
+
+	mdelay(500);
     aicwf_bus_stop(bus_if);
 
     usbdev = bus_if->bus_priv.usb;
@@ -117,6 +133,7 @@ void aicwf_bus_deinit(struct device *dev)
         bus_if->bustx_thread = NULL;
     }
     AICWFDBG(LOGINFO, "exit %s\n", __func__);
+    dev_set_drvdata(dev, NULL);
 }
 
 void aicwf_frame_tx(void *dev, struct sk_buff *skb)
@@ -305,21 +322,25 @@ static void aicwf_recvframe_queue_deinit(struct list_head *q)
 
 void aicwf_rx_deinit(struct aicwf_rx_priv* rx_priv)
 {
-    //struct reord_ctrl_info *reord_info, *tmp;
+    struct aicwf_bus *bus_if;
+
+    if (!rx_priv)
+        return;
+
+    bus_if = rx_priv->usbdev->bus_if;
+    if (bus_if && bus_if->busrx_thread) {
+        complete_all(&bus_if->busrx_trgg);
+        send_sig(SIGTERM, bus_if->busrx_thread, 1);
+        kthread_stop(bus_if->busrx_thread);
+        bus_if->busrx_thread = NULL;
+    }
+
     aicwf_frame_queue_flush(&rx_priv->rxq);
     aicwf_recvframe_queue_deinit(&rx_priv->rxframes_freequeue);
     if (rx_priv->recv_frames)
         vfree(rx_priv->recv_frames);
 
-    if (rx_priv->usbdev->bus_if->busrx_thread) {
-        complete_all(&rx_priv->usbdev->bus_if->busrx_trgg);
-        send_sig(SIGTERM, rx_priv->usbdev->bus_if->busrx_thread, 1);
-        kthread_stop(rx_priv->usbdev->bus_if->busrx_thread);
-        rx_priv->usbdev->bus_if->busrx_thread = NULL;
-    }
-
     kfree(rx_priv);
-    rx_priv = NULL;
 }
 
 bool aicwf_rxframe_enqueue(struct device *dev, struct frame_queue *q, struct sk_buff *pkt)

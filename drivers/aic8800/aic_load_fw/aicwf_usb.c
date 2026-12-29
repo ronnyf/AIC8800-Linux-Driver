@@ -686,6 +686,8 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
 {
     int ret = 0;
 
+    INIT_WORK(&usb_dev->rx_urb_work, aicwf_usb_rx_urb_work);
+
     usb_dev->tbusy = false;
     usb_dev->app_cmp = false;
     usb_dev->state = USB_DOWN_ST;
@@ -718,11 +720,9 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
     usb_dev->msg_out_urb = usb_alloc_urb(0, GFP_ATOMIC);
     if (!usb_dev->msg_out_urb) {
         usb_err("usb_alloc_urb (msg out) failed\n");
-        ret = ENOMEM;
+        ret = -ENOMEM;
         goto error;
     }
-
-    INIT_WORK(&usb_dev->rx_urb_work, aicwf_usb_rx_urb_work);
 
     return ret;
     error:
@@ -1293,7 +1293,7 @@ static int bt_config(struct aic_usb_dev *usb_dev)
 }
 #endif
 
-static int get_paring_ids(char* c_paringids, int* i_paringids){
+static int get_paring_ids(char *c_paringids, uint32_t *i_paringids){
 	int i = 0;
 	int len = strlen(c_paringids);
 	int paring_id_num = 0;
@@ -1317,6 +1317,9 @@ static int get_paring_ids(char* c_paringids, int* i_paringids){
 	}else{
 		paring_id_num++;
 	}
+
+    if (paring_id_num > 8)
+        paring_id_num = 8;
 
 //parsing paring_id
 	for(i = 0; i < paring_id_num; i++){
@@ -1436,6 +1439,8 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
 #endif
 #if 1
             paring_ids = (uint32_t*)kmalloc(sizeof(uint32_t) * 8, GFP_KERNEL);
+            if (!paring_ids)
+                return -ENOMEM;
             rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR, FW_BLE_SCAN_WAKEUP_NAME);
             rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF00, 0x53454C42);//magic_num
             rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF04, ble_scan_wakeup_reboot_time);//reboot time
@@ -1464,6 +1469,9 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
 */
             struct ble_wakeup_param_t* wakeup_param = (struct ble_wakeup_param_t*)kmalloc(sizeof(struct ble_wakeup_param_t), GFP_KERNEL);
             uint32_t *write_blocks = (uint32_t *)wakeup_param;
+
+            if (!wakeup_param)
+                return -ENOMEM;
 
             AICWFDBG(LOGINFO, "%s ble scan wakeup \r\n", __func__);
 
@@ -1586,7 +1594,7 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
 				wakeup_param->ad_filter[4].wl_addr.addr[5] = 0;
 			}
 
-            for(i = 0; i < (sizeof(struct ble_wakeup_param_t)/4 +1); i++){
+            for(i = 0; i < (sizeof(struct ble_wakeup_param_t)/4); i++){
                 AICWFDBG(LOGINFO, "write_blocks[%d]:0x%08X \r\n", i, write_blocks[i]);
                 rwnx_send_dbg_mem_write_req(usb_dev, 0x15FE00 + (4 * i), write_blocks[i]);
             }
@@ -1737,7 +1745,7 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     rx_priv = aicwf_rx_init(usb_dev);
     if(!rx_priv) {
         txrx_err("rx init failed\n");
-        ret = -1;
+        ret = -ENOMEM;
         goto out_free_bus;
     }
     usb_dev->rx_priv = rx_priv;
@@ -1785,15 +1793,23 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     return 0;
 
 out_free_bus:
+    if (ret >= 0)
+        ret = -EIO;
 	aicwf_bus_deinit(dev);
-	aicwf_rx_deinit(usb_dev->rx_priv);
+    aicwf_usb_deinit(usb_dev);
+    if (usb_dev->rx_priv) {
+        aicwf_rx_deinit(usb_dev->rx_priv);
+        usb_dev->rx_priv = NULL;
+    }
+    usb_dev->bus_if = NULL;
     kfree(bus_if);
+    goto out_free;
 out_free_usb:
     aicwf_usb_deinit(usb_dev);
 out_free:
     usb_err("failed with errno %d\n", ret);
-    kfree(usb_dev);
     usb_set_intfdata(intf, NULL);
+    kfree(usb_dev);
     return ret;
 }
 
@@ -1809,9 +1825,13 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
 
     aicwf_bus_deinit(usb_dev->dev);
     aicwf_usb_deinit(usb_dev);
-    if (usb_dev->rx_priv)
+    if (usb_dev->rx_priv) {
         aicwf_rx_deinit(usb_dev->rx_priv);
+        usb_dev->rx_priv = NULL;
+    }
     kfree(usb_dev->bus_if);
+    usb_dev->bus_if = NULL;
+    usb_set_intfdata(intf, NULL);
     kfree(usb_dev);
 }
 #if 0
