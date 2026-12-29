@@ -27,15 +27,16 @@ if grep -q " archlinux:base " "$root/.github/workflows/pacman-repo.yml" || \
 	echo "unpinned archlinux:base remains in pacman-repo.yml" >&2; exit 1
 fi
 for wf in "$root"/.github/workflows/*.yml; do
+	grep "uses:" "$wf" > "$wf.uses.tmp" || true
 	while IFS= read -r line; do
 		case "$line" in
 		*uses:\ ./*) continue ;; # local reusable workflow
-		*uses:*) ;;
-		*) continue ;;
 		esac
 		if ! echo "$line" | grep -qE 'uses: [^@]+@[0-9a-f]{40} # v[0-9]'; then
+			rm -f "$wf.uses.tmp"
 			echo "$wf: unpinned or unlabelled uses: $line" >&2; exit 1
 		fi
-	done < <(grep "uses:" "$wf" || true)
+	done < "$wf.uses.tmp"
+	rm -f "$wf.uses.tmp"
 done
 echo "release checksum/pin check ok"
