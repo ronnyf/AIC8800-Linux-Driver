@@ -68,8 +68,8 @@ Only AIC8800D80 firmware is shipped; the pacman and `.deb` packages contain only
 | Chip | Required directory under `/lib/firmware` | Source or manual-install step |
 | --- | --- | --- |
 | Base AIC8800 | `aic8800/` | Obtain the files from [armbian/firmware](https://github.com/armbian/firmware/tree/master/aic8800/USB/aic8800), then copy them into `/lib/firmware/aic8800/`. |
-| DC / DW | `aic8800DC/` | Obtain the vendor firmware for the exact chip, then copy it into `/lib/firmware/aic8800DC/`. |
-| D80X2 | `aic8800D80X2/` | Obtain the vendor firmware for the exact chip, then copy it into `/lib/firmware/aic8800D80X2/`. |
+| DC / DW | `aic8800DC/` | Obtain the files from [armbian/firmware](https://github.com/armbian/firmware/tree/master/aic8800/USB/aic8800DC), then copy them into `/lib/firmware/aic8800DC/`. |
+| D80X2 | `aic8800D80X2/` | No public source known; take the files from your adapter vendor's Linux driver package, then copy them into `/lib/firmware/aic8800D80X2/`. |
 
 Create the destination directory before copying, for example `sudo install -d /lib/firmware/aic8800DC`. Missing files show as `fmacfw.bin file failed to open` or `wrong size of firmware file` in `dmesg`.
 
