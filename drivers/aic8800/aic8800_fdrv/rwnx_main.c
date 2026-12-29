@@ -28,7 +28,6 @@
 #include <linux/timer.h>
 #include "rwnx_defs.h"
 #include "rwnx_fw_idx.h"
-#include "rwnx_dini.h"
 #include "rwnx_msg_tx.h"
 #include "reg_access.h"
 #include "hal_desc.h"
@@ -9146,9 +9145,6 @@ static void aicsmac_driver_register(void)
 #ifdef AICWF_USB_SUPPORT
     aicwf_usb_register();
 #endif
-#ifdef AICWF_PCIE_SUPPORT
-    aicwf_pcie_register();
-#endif
 }
 
 //static DECLARE_WORK(aicsmac_driver_work, aicsmac_driver_register);
@@ -9191,11 +9187,7 @@ static int __init rwnx_mod_init(void)
 #endif /*AICWF_USB_SUPPORT */
 
 
-#ifdef AICWF_PCIE_SUPPORT
-    return rwnx_platform_register_drv();
-#else
     return 0;
-#endif
 }
 
 /**
@@ -9204,10 +9196,6 @@ static int __init rwnx_mod_init(void)
 static void __exit rwnx_mod_exit(void)
 {
     RWNX_DBG(RWNX_FN_ENTRY_STR);
-
-#ifdef AICWF_PCIE_SUPPORT
-    rwnx_platform_unregister_drv();
-#endif
 
 #ifdef AICWF_SDIO_SUPPORT
     aicwf_sdio_exit();

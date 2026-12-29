@@ -58,10 +58,10 @@ install_rules:
 	sudo udevadm control --reload
 
 install_modules:
-	mkdir -p $(MODDESTDIR)
-	install -p -m 644 aic_load_fw/aic_load_fw.ko  $(MODDESTDIR)/
-	install -p -m 644 aic8800_fdrv/aic8800_fdrv.ko  $(MODDESTDIR)/
-	/sbin/depmod -a ${KVER}
+	sudo mkdir -p $(MODDESTDIR)
+	sudo install -p -m 644 aic_load_fw/aic_load_fw.ko  $(MODDESTDIR)/
+	sudo install -p -m 644 aic8800_fdrv/aic8800_fdrv.ko  $(MODDESTDIR)/
+	sudo /sbin/depmod -a ${KVER}
 
 install: install_firmware install_rules install_modules
 	@echo "All components installed successfully!"
@@ -77,9 +77,9 @@ uninstall_rules:
 	sudo rm $(UDEV_RULES_DEST)/aic.rules
 
 uninstall_modules:
-	rm -rfv $(MODDESTDIR)/aic_load_fw.ko
-	rm -rfv $(MODDESTDIR)/aic8800_fdrv.ko
-	/sbin/depmod -a ${KVER}
+	sudo rm -rfv $(MODDESTDIR)/aic_load_fw.ko
+	sudo rm -rfv $(MODDESTDIR)/aic8800_fdrv.ko
+	sudo /sbin/depmod -a ${KVER}
 
 uninstall: uninstall_firmware uninstall_rules uninstall_modules
 	@echo "All components uninstalled successfully!"
