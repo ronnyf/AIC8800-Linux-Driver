@@ -1318,8 +1318,8 @@ static int get_paring_ids(char *c_paringids, uint32_t *i_paringids){
 		paring_id_num++;
 	}
 
-    if (paring_id_num > 8)
-        paring_id_num = 8;
+	if (paring_id_num > 8)
+		paring_id_num = 8;
 
 //parsing paring_id
 	for(i = 0; i < paring_id_num; i++){
@@ -1793,24 +1793,24 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     return 0;
 
 out_free_bus:
-    if (ret >= 0)
-        ret = -EIO;
+	if (ret >= 0)
+		ret = -EIO;
 	aicwf_bus_deinit(dev);
-    aicwf_usb_deinit(usb_dev);
-    if (usb_dev->rx_priv) {
-        aicwf_rx_deinit(usb_dev->rx_priv);
-        usb_dev->rx_priv = NULL;
-    }
-    usb_dev->bus_if = NULL;
-    kfree(bus_if);
-    goto out_free;
+	aicwf_usb_deinit(usb_dev);
+	if (usb_dev->rx_priv) {
+		aicwf_rx_deinit(usb_dev->rx_priv);
+		usb_dev->rx_priv = NULL;
+	}
+	usb_dev->bus_if = NULL;
+	kfree(bus_if);
+	goto out_free;
 out_free_usb:
-    aicwf_usb_deinit(usb_dev);
+	aicwf_usb_deinit(usb_dev);
 out_free:
-    usb_err("failed with errno %d\n", ret);
-    usb_set_intfdata(intf, NULL);
-    kfree(usb_dev);
-    return ret;
+	usb_err("failed with errno %d\n", ret);
+	usb_set_intfdata(intf, NULL);
+	kfree(usb_dev);
+	return ret;
 }
 
 static void aicwf_usb_disconnect(struct usb_interface *intf)
