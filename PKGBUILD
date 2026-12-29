@@ -37,7 +37,6 @@ package() {
     cp -r drivers/aic8800/aic_load_fw   "${dkms_dest}/"
     cp -r drivers/aic8800/aic8800_fdrv  "${dkms_dest}/"
     install -Dm 644 drivers/aic8800/Makefile "${dkms_dest}/Makefile"
-    install -Dm 644 drivers/aic8800/Kconfig  "${dkms_dest}/Kconfig"
 
     install -Dm 644 dkms.conf "${dkms_dest}/dkms.conf"
     sed -i "s/^PACKAGE_VERSION=.*/PACKAGE_VERSION=\"${pkgver}\"/" "${dkms_dest}/dkms.conf"
