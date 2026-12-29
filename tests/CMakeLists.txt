@@ -14,3 +14,17 @@ target_include_directories(md5_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
 target_link_libraries(md5_test PRIVATE GTest::gtest_main)
 add_test(NAME md5_test COMMAND md5_test)
+
+# rwnx_userconfig.c uses #include "aicwf_debug.h", which resolves next to
+# the source file before any -I dir, so the shim would never be picked up.
+# Compile a byte-identical copy from the build dir instead; its quoted
+# includes then fall through to the shim -I path.
+configure_file(${DRIVER_DIR}/rwnx_userconfig.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/rwnx_userconfig.c COPYONLY)
+
+add_executable(userconfig_test userconfig_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/rwnx_userconfig.c)
+target_include_directories(userconfig_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(userconfig_test PRIVATE GTest::gtest_main)
+add_test(NAME userconfig_test COMMAND userconfig_test)

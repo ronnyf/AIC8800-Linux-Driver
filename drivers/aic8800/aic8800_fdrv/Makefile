@@ -186,6 +186,7 @@ $(MODULE_NAME)-y := \
 	rwnx_mod_params.o      \
 	rwnx_mesh.o            \
 	rwnx_platform.o        \
+	rwnx_userconfig.o      \
 	rwnx_pci.o             \
 	rwnx_dini.o            \
 	rwnx_v7.o              \
