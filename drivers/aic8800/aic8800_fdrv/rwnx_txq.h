@@ -296,7 +296,8 @@ static inline bool rwnx_txq_is_scheduled(struct rwnx_txq *txq)
 #define foreach_sta_txq_prio(sta, txq, tid, i, rwnx_hw)                          \
     for (i = 0, tid = nx_tid_prio[0], txq = rwnx_txq_sta_get(sta, tid, rwnx_hw); \
          i < NX_NB_TID_PER_STA;                                                  \
-         i++, tid = nx_tid_prio[i], txq = rwnx_txq_sta_get(sta, tid, rwnx_hw))
+         i++, tid = (i < NX_NB_TID_PER_STA) ? nx_tid_prio[i] : 0, \
+         txq = rwnx_txq_sta_get(sta, tid, rwnx_hw))
 #endif
 
 /**
