@@ -26,7 +26,7 @@ _tag="v${pkgver}"
 [[ ${pkgrel} != 1 ]] && _tag+="-${pkgrel}"
 source=("${_srcname}.tar.gz::${url}/releases/download/${_tag}/${_srcname}.tar.gz")
 # The release workflow replaces this with the tarball's SHA-256 before makepkg.
-sha256sums=()
+sha256sums=('SKIP')
 
 package() {
     cd "${srcdir}/${_srcname}"

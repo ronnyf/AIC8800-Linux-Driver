@@ -27,7 +27,7 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
 
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Extract version from tag
         id: version
@@ -105,6 +105,7 @@ jobs:
           sed -i "s/^pkgrel=.*/pkgrel=${{ steps.version.outputs.pkgrel }}/" PKGBUILD
           sed -i "s/^sha256sums=.*/sha256sums=('${{ steps.tarball.outputs.sha256 }}')/" PKGBUILD
           grep -E '^(pkgname|pkgver|pkgrel|sha256sums)=' PKGBUILD
+          grep -qE "^sha256sums=\('[0-9a-f]{64}'\)$" PKGBUILD
 
       - name: Build pacman package
         id: pacman
@@ -124,7 +125,7 @@ jobs:
           cat .SRCINFO
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_name }}
           name: "Release ${{ steps.version.outputs.version }}"
@@ -165,7 +166,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Download the release source tarball
         env:
@@ -192,7 +193,7 @@ jobs:
           echo "deb=${DEB}" >> "$GITHUB_OUTPUT"
 
       - name: Append the .deb to the release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_name }}
           append_body: true
