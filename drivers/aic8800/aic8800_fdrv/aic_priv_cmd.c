@@ -1892,7 +1892,7 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 	}
 
 	buf_size = max(priv_cmd.total_len, PRIVATE_COMMAND_DEF_LEN);
-	command = kmalloc((buf_size + 1), GFP_KERNEL);
+	command = kzalloc((buf_size + 1), GFP_KERNEL);
 
 	if (!command)
 	{
