@@ -28,3 +28,16 @@ target_include_directories(userconfig_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
 target_link_libraries(userconfig_test PRIVATE GTest::gtest_main)
 add_test(NAME userconfig_test COMMAND userconfig_test)
+
+set(LOADFW_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic_load_fw)
+
+# Same configure_file trick as rwnx_userconfig.c above.
+configure_file(${LOADFW_DIR}/aic_userconfig.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_userconfig.c COPYONLY)
+
+add_executable(aic_userconfig_test aic_userconfig_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_userconfig.c)
+target_include_directories(aic_userconfig_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
+target_link_libraries(aic_userconfig_test PRIVATE GTest::gtest_main)
+add_test(NAME aic_userconfig_test COMMAND aic_userconfig_test)
