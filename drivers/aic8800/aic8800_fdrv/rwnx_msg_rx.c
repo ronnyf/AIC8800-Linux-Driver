@@ -664,6 +664,7 @@ static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
     	rwnx_hw->wext_scan = 0;
 		AICWFDBG(LOGDEBUG, "%s rwnx_hw->wext_scan done!!\r\n", __func__);
 		if(rwnx_hw->scan_request){
+			kfree(rwnx_hw->scan_request->ssids);
 			vfree(rwnx_hw->scan_request);
 		}
 		complete(&rwnx_hw->wext_scan_com);
