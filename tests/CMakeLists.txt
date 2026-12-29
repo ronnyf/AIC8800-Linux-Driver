@@ -87,3 +87,7 @@ target_include_directories(rx_bounds_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
 target_link_libraries(rx_bounds_test PRIVATE GTest::gtest_main)
 add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
+
+add_test(NAME reorder_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/reorder_structural_check.sh
+		${DRIVER_DIR}/rwnx_rx.c)

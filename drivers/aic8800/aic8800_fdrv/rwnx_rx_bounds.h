@@ -27,4 +27,11 @@ static inline bool rwnx_beacon_has_ie(unsigned int skb_len,
 	return skb_len >= variable_offset;
 }
 
+/* No monitor vif: free the skb only when monitor is the sole consumer;
+ * a mixed MONITOR|FORWARD status must fall through to forwarding. */
+static inline bool rwnx_monitor_only(unsigned int status, unsigned int monitor_bit)
+{
+	return status == monitor_bit;
+}
+
 #endif /* _RWNX_RX_BOUNDS_H_ */

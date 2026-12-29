@@ -2373,7 +2373,7 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
         //Check if monitor interface exists and is open
         rwnx_vif = rwnx_rx_get_vif(rwnx_hw, rwnx_hw->monitor_vif);
         if (!rwnx_vif) {
-            if (status == RX_STAT_MONITOR) {
+            if (rwnx_monitor_only(status, RX_STAT_MONITOR)) {
                 dev_err(rwnx_hw->dev, "Received monitor frame but there is no monitor interface open, skb->len:%u\n", skb->len);
                 dev_kfree_skb(skb);
                 goto end;
