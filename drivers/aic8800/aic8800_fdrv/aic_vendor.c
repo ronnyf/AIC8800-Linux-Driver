@@ -42,29 +42,7 @@ enum apf_attributes {
 static int aic_dev_start_mkeep_alive(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 			u8 mkeep_alive_id, u8 *ip_pkt, u16 ip_pkt_len, u8 *src_mac, u8 *dst_mac, u32 period_msec)
 {
-	u8 *data, *pos;
-
-	data = kzalloc(ip_pkt_len + 14, GFP_KERNEL);
-	if (!data)
-		return -ENOMEM;
-
-	pos = data;
-	memcpy(pos, dst_mac, 6);
-	pos += 6;
-	memcpy(pos, src_mac, 6);
-	pos += 6;
-	/* Mapping Ethernet type (ETHERTYPE_IP: 0x0800) */
-	*(pos++) = 0x08;
-	*(pos++) = 0x00;
-
-	/* Mapping IP pkt */
-	memcpy(pos, ip_pkt, ip_pkt_len);
-	pos += ip_pkt_len;
-
-	//add send 802.3 pkt(raw data)
-	kfree(data);
-
-	return 0;
+	return -ENOTSUPP;
 }
 
 static int aic_dev_stop_mkeep_alive(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif, u8 mkeep_alive_id)
