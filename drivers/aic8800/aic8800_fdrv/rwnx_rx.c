@@ -1932,8 +1932,9 @@ void reord_timeout_worker(struct work_struct *work)
 	}
 #endif
 
-    if (preorder_ctrl->enable)
+    if (preorder_ctrl->enable) {
         reord_rxframes_ind(rx_priv, preorder_ctrl);
+    }
 	spin_unlock_bh(&preorder_ctrl->reord_list_lock);
 
     return ;
@@ -2389,7 +2390,6 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
         }
     }
 
-check_len_update:
     /* Check if we need to update the length */
     if (status & RX_STAT_LEN_UPDATE) {
         if (rxdesc){
