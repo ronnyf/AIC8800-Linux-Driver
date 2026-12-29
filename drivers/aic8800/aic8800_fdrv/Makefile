@@ -38,7 +38,6 @@ CONFIG_RWNX_FHOST ?= n
 
 #
 # DEBUG OPTIONS
-CONFIG_RWNX_UM_HELPER_DFLT ?= "/dini/dini_bin/rwnx_umh.sh"
 CONFIG_AIC_FW_PATH = "/vendor/etc/firmware"
 export CONFIG_AIC_FW_PATH
 
@@ -101,7 +100,6 @@ CONFIG_GPIO_WAKEUP = n
 CONFIG_CREATE_TRACE_POINTS = n
 CONFIG_SUPPORT_REALTIME_CHANGE_MAC = n
 CONFIG_USE_USB_ZERO_PACKET = y
-CONFIG_DEBUG_FS = n
 CONFIG_STA_SCAN_WHEN_P2P_WORKING = n
 CONFIG_SET_VENDOR_EXTENSION_IE = n
 CONFIG_VENDOR_GPIO = n
@@ -201,8 +199,6 @@ $(MODULE_NAME)-$(CONFIG_BAND_STEERING)    += aicwf_manager.o    \
 	aicwf_steering.o
 $(MODULE_NAME)-$(CONFIG_BR_SUPPORT)       += aic_br_ext.o
 $(MODULE_NAME)-$(CONFIG_RWNX_RADAR)       += rwnx_radar.o
-$(MODULE_NAME)-$(CONFIG_DEBUG_FS)         += rwnx_debugfs.o
-$(MODULE_NAME)-$(CONFIG_DEBUG_FS)         += rwnx_fw_trace.o
 $(MODULE_NAME)-$(CONFIG_NL80211_TESTMODE) += rwnx_testmode.o
 $(MODULE_NAME)-$(CONFIG_RWNX_BFMER)       += rwnx_bfmer.o
 $(MODULE_NAME)-$(CONFIG_RWNX_MUMIMO_TX)   += rwnx_mu_group.o
@@ -214,8 +210,6 @@ $(MODULE_NAME)-$(CONFIG_USB_SUPPORT)     += aicwf_usb.o
 $(MODULE_NAME)-$(CONFIG_USE_WIRELESS_EXT)	 += aicwf_wext_linux.o
 $(MODULE_NAME)-$(CONFIG_GKI)    += rwnx_gki.o
 
-ccflags-$(CONFIG_DEBUG_FS) += -DCONFIG_RWNX_DEBUGFS
-ccflags-$(CONFIG_DEBUG_FS) += -DCONFIG_RWNX_UM_HELPER_DFLT=\"$(CONFIG_RWNX_UM_HELPER_DFLT)\"
 ccflags-$(CONFIG_RWNX_P2P_DEBUGFS) += -DCONFIG_RWNX_P2P_DEBUGFS
 
 # FW VARS
