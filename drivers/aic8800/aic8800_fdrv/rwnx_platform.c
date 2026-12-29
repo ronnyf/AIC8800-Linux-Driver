@@ -13,8 +13,6 @@
 #include <linux/delay.h>
 #include <linux/vmalloc.h>
 #include <linux/fs.h>
-#include <linux/fs_struct.h>
-#include <linux/sched/task.h>
 
 #include "rwnx_platform.h"
 #include "rwnx_userconfig.h"

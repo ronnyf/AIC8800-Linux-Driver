@@ -2,7 +2,6 @@
 #include <linux/vmalloc.h>
 #include <linux/fs.h>
 #include <linux/fs_struct.h>
-#include <linux/sched/task.h>
 #include "aicbluetooth_cmds.h"
 #include "aicwf_usb.h"
 #include "aic_txrxif.h"

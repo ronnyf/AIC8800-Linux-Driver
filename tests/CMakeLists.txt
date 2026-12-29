@@ -108,6 +108,12 @@ add_test(NAME reorder_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/reorder_structural_check.sh
 		${DRIVER_DIR}/rwnx_rx.c)
 
+add_test(NAME fw_open_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/fw_open_structural_check.sh
+		${DRIVER_DIR}/rwnx_platform.c
+		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic_load_fw/aicbluetooth.c
+		${DRIVER_DIR}/rwnx_platform.h)
+
 add_test(NAME bus_thread_sleep_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/bus_thread_sleep_check.sh
 		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic8800_fdrv/aicwf_usb.c)
