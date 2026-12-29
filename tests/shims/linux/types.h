@@ -1,6 +1,7 @@
 /* Test shim for <linux/types.h>: fixed-width types only. */
 #ifndef _TEST_LINUX_TYPES_H_
 #define _TEST_LINUX_TYPES_H_
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef uint8_t __u8;

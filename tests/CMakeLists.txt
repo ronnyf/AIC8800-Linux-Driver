@@ -69,3 +69,15 @@ target_include_directories(rxbuff_pool_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
 target_link_libraries(rxbuff_pool_test PRIVATE GTest::gtest_main)
 add_test(NAME rxbuff_pool_test COMMAND rxbuff_pool_test)
+
+add_executable(fw_idx_test fw_idx_test.cc)
+target_include_directories(fw_idx_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_compile_definitions(fw_idx_test PRIVATE
+	NX_REMOTE_STA_MAX=32 NX_VIRT_DEV_MAX=4)
+target_link_libraries(fw_idx_test PRIVATE GTest::gtest_main)
+add_test(NAME fw_idx_test COMMAND fw_idx_test)
+
+add_test(NAME staloss_lock_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/staloss_lock_check.sh
+		${DRIVER_DIR}/rwnx_main.c)
