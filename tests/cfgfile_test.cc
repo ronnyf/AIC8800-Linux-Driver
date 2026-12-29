@@ -30,7 +30,7 @@ TEST(CfgFile, MissingMacTagUsesDefault) {
 }
 
 TEST(CfgFile, MalformedMacUsesDefault) {
-	test_set_firmware("MAC_ADDR=not-a-mac\n");
+	test_set_firmware("MAC_ADDR=aa:bb:cc:dd:ee:zz\n");
 	struct rwnx_conf_file cfg{};
 	ASSERT_EQ(0, rwnx_parse_configfile(&hw, "cfg", &cfg));
 	EXPECT_EQ(0, memcmp(cfg.mac_addr, kDefaultMac, ETH_ALEN));
