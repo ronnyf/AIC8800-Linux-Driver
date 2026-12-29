@@ -2767,8 +2767,8 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
     				pframe->ap_resend_cnt = 0;
     				reord_process_unit(pframe, (struct aicwf_rx_priv *)rx_priv, skb, seq_num, tid, 1, hw_rxhdr->flags_is_amsdu);
                 } else if (is_qos  && !hw_rxhdr->flags_need_reord) {
-                    reord_flush_tid((struct aicwf_rx_priv *)rx_priv, skb, tid);
-                    if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb, hw_rxhdr) && !hw_rxhdr->flags_is_amsdu)
+                    if (reord_flush_tid((struct aicwf_rx_priv *)rx_priv, skb, tid) == 0 &&
+                        !rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb, hw_rxhdr) && !hw_rxhdr->flags_is_amsdu)
                         dev_kfree_skb(skb);
                 } else {
                     if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb, hw_rxhdr) && !hw_rxhdr->flags_is_amsdu)
@@ -2877,8 +2877,8 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
 							}
 						}
 					} else if (is_qos  && !flags_need_reord) {
-                        reord_flush_tid((struct aicwf_rx_priv *)rx_priv, rx_skb, tid);
-                        rwnx_rx_data_skb_forward(rwnx_hw, rwnx_vif, rx_skb);
+                        if (reord_flush_tid((struct aicwf_rx_priv *)rx_priv, rx_skb, tid) == 0)
+                            rwnx_rx_data_skb_forward(rwnx_hw, rwnx_vif, rx_skb);
                     } else
                         rwnx_rx_data_skb_forward(rwnx_hw, rwnx_vif, rx_skb);
                 } else if(resend) {
