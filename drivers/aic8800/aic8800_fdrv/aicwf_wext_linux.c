@@ -831,10 +831,16 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
 	aicwf_wext_scanre_drain(rwnx_hw);
 	rwnx_hw->wext_scan = 1;
 
-	request = (struct cfg80211_scan_request *)vmalloc(sizeof(struct cfg80211_scan_request));
+	request = vzalloc(struct_size(request, channels,
+				      rwnx_hw->support_freqs_number));
+	if (!request) {
+		ret = -ENOMEM;
+		goto err_free_request;
+	}
 
 	request->n_channels = rwnx_hw->support_freqs_number;
 	request->n_ssids = 0;
+	request->ssids = NULL;
 	request->no_cck = false;
 	request->ie = NULL;
 	request->ie_len = 0;
@@ -857,7 +863,8 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
 				request->ssids = kmalloc(sizeof(struct cfg80211_ssid), GFP_KERNEL);
 				if(!request->ssids){
 					AICWFDBG(LOGERROR, "%s Failied to alloc memory for ssids", __func__);
-					return -ENOMEM;
+					ret = -ENOMEM;
+					goto err_free_request;
 				}
 				memset(request->ssids, 0, sizeof(struct cfg80211_ssid));
 				memcpy(request->ssids[0].ssid, req->essid, len);
@@ -868,9 +875,8 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
 				AICWFDBG(LOGDEBUG,"aic_set_scan, req->scan_type == IW_SCAN_TYPE_PASSIVE\n");
 		}
 #endif
-	if ((ret = rwnx_send_scanu_req(rwnx_hw, rwnx_vif, request))){
-        return ret;
-	}
+	if ((ret = rwnx_send_scanu_req(rwnx_hw, rwnx_vif, request)))
+		goto err_free_request;
 
 	rwnx_vif->rwnx_hw->scan_request = request;
 	wext_scan_timeout = msecs_to_jiffies(5000);
@@ -879,6 +885,15 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
 		AICWFDBG(LOGERROR, "%s WEXT scan timeout", __func__);
 	}
 	return 0;
+
+err_free_request:
+	if (request) {
+		kfree(request->ssids);
+		vfree(request);
+	}
+	rwnx_hw->wext_scan = 0;
+	rwnx_hw->scan_request = NULL;
+	return ret;
 }
 
 static int aicwf_get_scan(struct net_device *dev, struct iw_request_info *a,
@@ -958,6 +973,7 @@ static int aicwf_get_rate(struct net_device *dev,
 	struct rwnx_vif* rwnx_vif = netdev_priv(dev);
 	struct rwnx_hw* rwnx_hw = rwnx_vif->rwnx_hw;
 	struct rwnx_sta *sta = NULL; 
+	int ret;
 	
 	union rwnx_rate_ctrl_info *rate_info;
 	struct mm_get_sta_info_cfm cfm;
@@ -966,25 +982,40 @@ static int aicwf_get_rate(struct net_device *dev,
 	
 	if(rwnx_vif->sta.ap){
 		sta = rwnx_vif->sta.ap;
-		rwnx_send_get_sta_info_req(rwnx_hw, sta->sta_idx, &cfm);
-			rate_info = (union rwnx_rate_ctrl_info *)&cfm.rate_info;
+		ret = rwnx_send_get_sta_info_req(rwnx_hw, sta->sta_idx, &cfm);
+		if (ret)
+			return ret;
+		rate_info = (union rwnx_rate_ctrl_info *)&cfm.rate_info;
 			
 			switch (rate_info->formatModTx) {
 			case FORMATMOD_NON_HT:
 			case FORMATMOD_NON_HT_DUP_OFDM:
 				//get bg mode datarate
+				if ((unsigned int)rate_info->mcsIndexTx >=
+				    ARRAY_SIZE(tx_legrates_lut_rate))
+					return -EINVAL;
 				max_rate = tx_legrates_lut_rate[rate_info->mcsIndexTx]/10;
 				break;
 			case FORMATMOD_HT_MF:
 			case FORMATMOD_HT_GF:
 			case FORMATMOD_VHT:
 				//get bg mode MCS index
+				if ((unsigned int)rate_info->bwTx >=
+				    ARRAY_SIZE(VHT_MCS_DATA_RATE) ||
+				    (unsigned int)rate_info->mcsIndexTx >=
+				    ARRAY_SIZE(VHT_MCS_DATA_RATE[0][0]))
+					return -EINVAL;
 				max_rate = VHT_MCS_DATA_RATE[rate_info->bwTx][1][rate_info->mcsIndexTx]/2;
 				break;
 			case FORMATMOD_HE_MU:
 			case FORMATMOD_HE_SU:
 			case FORMATMOD_HE_ER:
 				//get bg mode MCS index
+				if ((unsigned int)rate_info->bwTx >=
+				    ARRAY_SIZE(HE_MCS_DATA_RATE) ||
+				    (unsigned int)rate_info->mcsIndexTx >=
+				    ARRAY_SIZE(HE_MCS_DATA_RATE[0]))
+					return -EINVAL;
 				max_rate = HE_MCS_DATA_RATE[rate_info->bwTx][rate_info->mcsIndexTx];
 				break;
 			}
