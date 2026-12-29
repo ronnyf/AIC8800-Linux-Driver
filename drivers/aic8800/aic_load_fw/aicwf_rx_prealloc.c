@@ -36,12 +36,6 @@ struct rx_buff *aicwf_prealloc_rxbuff_alloc(spinlock_t *lock __attribute__((unus
 
     spin_lock_irqsave(&aic_rx_buff_lock, flags);
     rx_buff_list_ava = atomic_read(&aic_rx_buff_list.rxbuff_list_len);
-    if(rx_buff_list_ava < 10){
-        AICWFDBG(LOGERROR, "%s WARNING rxbuff is running out %d\r\n", __func__,
-            rx_buff_list_ava);
-        //msleep(10);
-        mdelay(10);
-    }
 
     if (list_empty(&aic_rx_buff_list.rxbuff_list)) {
         spin_unlock_irqrestore(&aic_rx_buff_lock, flags);
