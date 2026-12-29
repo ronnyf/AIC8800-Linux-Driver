@@ -82,6 +82,11 @@ add_test(NAME staloss_lock_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/staloss_lock_check.sh
 		${DRIVER_DIR}/rwnx_main.c)
 
+add_test(NAME release_checksum_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release_checksum_check.sh
+		${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+
 add_executable(rx_bounds_test rx_bounds_test.cc)
 target_include_directories(rx_bounds_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
@@ -91,10 +96,6 @@ add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
 add_test(NAME reorder_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/reorder_structural_check.sh
 		${DRIVER_DIR}/rwnx_rx.c)
-
-add_test(NAME release_checksum_check
-	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release_checksum_check.sh
-		${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 add_test(NAME bus_thread_sleep_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/bus_thread_sleep_check.sh

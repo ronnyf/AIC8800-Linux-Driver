@@ -154,7 +154,7 @@ jobs:
             -v "${PWD}/repo/x86_64:/repo:ro" \
             -v "${PWD}/aic8800-key.asc:/key.asc:ro" \
             -v "${PWD}/scripts/pacman-smoke.sh:/opt/pacman-smoke.sh:ro" \
-            archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c /opt/pacman-smoke.sh /key.asc "file:///repo" "${REPO_NAME}" "${KEY_FPR}"
+            archlinux:base /opt/pacman-smoke.sh /key.asc "file:///repo" "${REPO_NAME}" "${KEY_FPR}"
 
       - name: Configure Pages
         id: pages
@@ -259,7 +259,7 @@ jobs:
           if ! docker run --rm \
               -v "${PWD}/.signing/served-key.asc:/key.asc:ro" \
               -v "${PWD}/scripts/pacman-smoke.sh:/opt/pacman-smoke.sh:ro" \
-              archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c /opt/pacman-smoke.sh /key.asc "${BASE}/x86_64" "${REPO_NAME}" "${KEY_FPR}" \
+              archlinux:base /opt/pacman-smoke.sh /key.asc "${BASE}/x86_64" "${REPO_NAME}" "${KEY_FPR}" \
             2>&1 | tee /tmp/smoke.log; then
             tail -n 15 /tmp/smoke.log | while IFS= read -r line; do
               echo "::error title=Smoke test::${line}"
