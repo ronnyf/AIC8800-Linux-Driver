@@ -26,6 +26,7 @@
 #include <linux/ctype.h>
 #include <linux/random.h>
 #include <linux/timer.h>
+#include <linux/rculist.h>
 #include "rwnx_defs.h"
 #include "rwnx_fw_idx.h"
 #include "rwnx_dini.h"
@@ -1900,7 +1901,7 @@ static struct rwnx_vif *rwnx_interface_add(struct rwnx_hw *rwnx_hw,
 
 
     spin_lock_bh(&rwnx_hw->cb_lock);
-    list_add_tail(&vif->list, &rwnx_hw->vifs);
+    list_add_tail_rcu(&vif->list, &rwnx_hw->vifs);
     spin_unlock_bh(&rwnx_hw->cb_lock);
     rwnx_hw->avail_idx_map &= ~BIT(vif_idx);
 
@@ -2189,7 +2190,7 @@ static struct wireless_dev *rwnx_virtual_interface_add(struct rwnx_hw *rwnx_hw,
     vif->use_4addr = false;
 
     spin_lock_bh(&rwnx_hw->cb_lock);
-    list_add_tail(&vif->list, &rwnx_hw->vifs);
+    list_add_tail_rcu(&vif->list, &rwnx_hw->vifs);
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
     if (rwnx_hw->is_p2p_alive == 0) {
@@ -2335,10 +2336,11 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 #endif
         cfg80211_unregister_wdev(wdev);
         spin_lock_bh(&rwnx_hw->cb_lock);
-        list_del(&rwnx_vif->list);
+        list_del_rcu(&rwnx_vif->list);
         spin_unlock_bh(&rwnx_hw->cb_lock);
         rwnx_hw->avail_idx_map |= BIT(rwnx_vif->drv_vif_index);
         rwnx_vif->ndev = NULL;
+        synchronize_rcu();
         kfree(rwnx_vif);
         return 0;
     }
@@ -2359,7 +2361,7 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 
     spin_lock_bh(&rwnx_hw->cb_lock);
     rwnx_vif->up = false;
-    list_del(&rwnx_vif->list);
+    list_del_rcu(&rwnx_vif->list);
     spin_unlock_bh(&rwnx_hw->cb_lock);
 #ifdef AICWF_RX_REORDER
     reord_purge_vif(rwnx_hw, rwnx_vif);

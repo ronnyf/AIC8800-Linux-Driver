@@ -10,6 +10,7 @@
 #include <linux/kthread.h>
 #include <linux/sched.h>
 #include <linux/vmalloc.h>
+#include <linux/rculist.h>
 #include "aicwf_txrxif.h"
 #include "aicwf_usb.h"
 #include "rwnx_tx.h"
@@ -63,7 +64,8 @@ void aicwf_usb_tx_flowctrl(struct rwnx_hw *rwnx_hw, bool state)
 {
     struct rwnx_vif *rwnx_vif;
 
-    list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
+    rcu_read_lock();
+    list_for_each_entry_rcu(rwnx_vif, &rwnx_hw->vifs, list) {
         if (!rwnx_vif || !rwnx_vif->ndev || !rwnx_vif->up)
             continue;
         if (state)
@@ -71,6 +73,7 @@ void aicwf_usb_tx_flowctrl(struct rwnx_hw *rwnx_hw, bool state)
         else
             netif_tx_wake_all_queues(rwnx_vif->ndev);//netif_wake_queue(rwnx_vif->ndev);
 	}
+    rcu_read_unlock();
 }
 
 static struct aicwf_usb_buf *aicwf_usb_tx_dequeue(struct aic_usb_dev *usb_dev,
