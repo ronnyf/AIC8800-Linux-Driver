@@ -1,4 +1,5 @@
 #include "aic_vendor.h"
+#include "aic_vendor_parse.h"
 #include "rwnx_defs.h"
 #include <linux/init.h>
 #include <linux/kernel.h>
@@ -88,94 +89,23 @@ static int aic_dev_stop_mkeep_alive(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rw
 static int aicwf_vendor_start_mkeep_alive(struct wiphy *wiphy, struct wireless_dev *wdev,
 	const void *data, int len)
 {
-	/* max size of IP packet for keep alive */
-	const int MKEEP_ALIVE_IP_PKT_MAX = 256;
-
-	int ret = 0, rem, type;
-	u8 mkeep_alive_id = 0;
-	u8 *ip_pkt = NULL;
-	u16 ip_pkt_len = 0;
-	u8 src_mac[6];
-	u8 dst_mac[6];
-	u32 period_msec = 0;
-	const struct nlattr *iter;
+	int ret;
+	struct aic_mkeep_alive_req req;
 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 	struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
 	gfp_t kflags = in_atomic() ? GFP_ATOMIC : GFP_KERNEL;
 	AICWFDBG(LOGINFO, "%s\n", __func__);
 
-	nla_for_each_attr(iter, data, len, rem) {
-		type = nla_type(iter);
-		switch (type) {
-		case MKEEP_ALIVE_ATTRIBUTE_ID:
-			mkeep_alive_id = nla_get_u8(iter);
-			break;
-		case MKEEP_ALIVE_ATTRIBUTE_IP_PKT_LEN:
-			if (ip_pkt) {
-				ret = -EINVAL;
-				goto exit;
-			}
-			ip_pkt_len = nla_get_u16(iter);
-			if (ip_pkt_len > MKEEP_ALIVE_IP_PKT_MAX) {
-				ret = -EINVAL;
-				goto exit;
-			}
-			break;
-		case MKEEP_ALIVE_ATTRIBUTE_IP_PKT:
-			if (ip_pkt) {
-				ret = -EINVAL;
-				goto exit;
-			}
-			if (!ip_pkt_len) {
-				ret = -EINVAL;
-				AICWFDBG(LOGINFO, "ip packet length is 0\n");
-				goto exit;
-			}
-			if (nla_len(iter) < ip_pkt_len) {
-				ret = -EINVAL;
-				goto exit;
-			}
-			ip_pkt = (u8 *)kzalloc(ip_pkt_len, kflags);
-			if (ip_pkt == NULL) {
-				ret = -ENOMEM;
-				AICWFDBG(LOGINFO, "Failed to allocate mem for ip packet\n");
-				goto exit;
-			}
-			memcpy(ip_pkt, (u8 *)nla_data(iter), ip_pkt_len);
-			break;
-		case MKEEP_ALIVE_ATTRIBUTE_SRC_MAC_ADDR:
-			memcpy(src_mac, nla_data(iter), 6);
-			break;
-		case MKEEP_ALIVE_ATTRIBUTE_DST_MAC_ADDR:
-			memcpy(dst_mac, nla_data(iter), 6);
-			break;
-		case MKEEP_ALIVE_ATTRIBUTE_PERIOD_MSEC:
-			period_msec = nla_get_u32(iter);
-			break;
-		default:
-			pr_err("%s(%d), Unknown type: %d\n", __func__, __LINE__, type);
-			ret = -EINVAL;
-			goto exit;
-		}
-	}
+	ret = aic_parse_mkeep_alive(data, len, kflags, &req);
+	if (ret)
+		return ret;
 
-	if (ip_pkt == NULL) {
-		ret = -EINVAL;
-		AICWFDBG(LOGINFO, "ip packet is NULL\n");
-		goto exit;
-	}
-
-	ret = aic_dev_start_mkeep_alive(rwnx_hw, rwnx_vif, mkeep_alive_id, ip_pkt, ip_pkt_len, src_mac,
-		dst_mac, period_msec);
-	if (ret < 0) {
+	ret = aic_dev_start_mkeep_alive(rwnx_hw, rwnx_vif, req.id, req.ip_pkt,
+					req.ip_pkt_len, req.src_mac, req.dst_mac,
+					req.period_msec);
+	if (ret < 0)
 		AICWFDBG(LOGINFO, "start_mkeep_alive is failed ret: %d\n", ret);
-	}
-
-exit:
-	if (ip_pkt) {
-		kfree(ip_pkt);
-	}
-
+	kfree(req.ip_pkt);
 	return ret;
 }
 
@@ -289,7 +219,7 @@ static int aicwf_vendor_subcmd_get_channel_list(struct wiphy *wiphy, struct wire
 
 	for (; rwnx_hw->band_5g_support && i < num_channels; i++)
 		channel_list[i] = rwnx_band_5GHz->channels[
-			i - rwnx_band_2GHz->n_channels].center_freq;
+			aic_vendor_5ghz_channel_index(i, rwnx_band_2GHz->n_channels)].center_freq;
 
 	payload = sizeof(num_channels) + sizeof(int) * num_channels + 4;
 

@@ -41,3 +41,14 @@ target_include_directories(aic_userconfig_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
 target_link_libraries(aic_userconfig_test PRIVATE GTest::gtest_main)
 add_test(NAME aic_userconfig_test COMMAND aic_userconfig_test)
+
+# Same configure_file trick as above (aicwf_debug.h shim).
+configure_file(${DRIVER_DIR}/aic_vendor_parse.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_vendor_parse.c COPYONLY)
+
+add_executable(vendor_parse_test vendor_parse_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_vendor_parse.c)
+target_include_directories(vendor_parse_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(vendor_parse_test PRIVATE GTest::gtest_main)
+add_test(NAME vendor_parse_test COMMAND vendor_parse_test)
