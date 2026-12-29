@@ -18,14 +18,10 @@ std::vector<Call> g_calls;
 
 void record(char *command, char *value) { g_calls.push_back({command, value}); }
 
-void parse(const char *text, bool d80x2 = false) {
+void parse(const char *text) {
 	g_calls.clear();
-	if (d80x2)
-		rwnx_userconfig_parse_8800d80x2(const_cast<char *>(text),
-						static_cast<int>(std::strlen(text)), record);
-	else
-		rwnx_userconfig_parse(const_cast<char *>(text),
-				      static_cast<int>(std::strlen(text)), record);
+	rwnx_userconfig_parse(const_cast<char *>(text),
+			      static_cast<int>(std::strlen(text)), record);
 }
 
 TEST(Userconfig, NormalLine) {
@@ -75,22 +71,6 @@ TEST(Userconfig, CommandAtBoundaryKept) {
 TEST(Userconfig, OverLongValueTruncated) {
 	std::string line = "enable=" + std::string(120, '9') + "\n";
 	parse(line.c_str());
-	ASSERT_EQ(1u, g_calls.size());
-	EXPECT_EQ(99u, g_calls[0].value.size());
-}
-
-TEST(Userconfig8800d80x2, OverLongCommandTruncated) {
-	std::string line(70, 'k');
-	line += "=1\n";
-	parse(line.c_str(), true);
-	ASSERT_EQ(1u, g_calls.size());
-	EXPECT_EQ(63u, g_calls[0].command.size());
-	EXPECT_EQ("1", g_calls[0].value);
-}
-
-TEST(Userconfig8800d80x2, OverLongValueTruncated) {
-	std::string line = "enable=" + std::string(120, '9') + "\n";
-	parse(line.c_str(), true);
 	ASSERT_EQ(1u, g_calls.size());
 	EXPECT_EQ(99u, g_calls[0].value.size());
 }

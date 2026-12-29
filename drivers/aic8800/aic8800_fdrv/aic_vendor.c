@@ -219,7 +219,7 @@ static int aicwf_vendor_subcmd_get_channel_list(struct wiphy *wiphy, struct wire
 
 	for (; rwnx_hw->band_5g_support && i < num_channels; i++)
 		channel_list[i] = rwnx_band_5GHz->channels[
-			aic_vendor_5ghz_channel_index(i, rwnx_band_2GHz->n_channels)].center_freq;
+			i - rwnx_band_2GHz->n_channels].center_freq;
 
 	payload = sizeof(num_channels) + sizeof(int) * num_channels + 4;
 

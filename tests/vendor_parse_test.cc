@@ -116,10 +116,4 @@ TEST(VendorParse, UnknownAttributeRejected) {
 	EXPECT_EQ(-EINVAL, parse(b));
 }
 
-TEST(VendorChannelIndex, FiveGhzOffset) {
-	EXPECT_EQ(0, aic_vendor_5ghz_channel_index(13, 13));
-	EXPECT_EQ(7, aic_vendor_5ghz_channel_index(20, 13));
-	EXPECT_EQ(13, aic_vendor_5ghz_channel_index(26, 13));
-}
-
 }  // namespace

@@ -84,7 +84,3 @@ err:
 	return ret;
 }
 
-int aic_vendor_5ghz_channel_index(int i, int n_2ghz_channels)
-{
-	return i - n_2ghz_channels;
-}

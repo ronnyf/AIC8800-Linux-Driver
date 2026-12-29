@@ -4287,7 +4287,7 @@ static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy,
 
     if (wdev) {
         vif = container_of(wdev, struct rwnx_vif, wdev);
-        if (rwnx_vif_txpower_err(vif->up))
+        if (!vif->up)
             return -ENETDOWN;
         res = rwnx_send_set_power(rwnx_hw, vif->vif_index, pwr, NULL);
     } else {

@@ -55,11 +55,6 @@ struct rwnx_plat *g_rwnx_plat = NULL;
 extern char aic_fw_path[FW_PATH_MAX_LEN];
 
 //Parser state
-#define INIT 0
-#define CMD 1
-#define PRINT 2
-#define GET_VALUE 3
-
 userconfig_info_t userconfig_info = {
     .txpwr_lvl = {
         .enable           = 1,
@@ -2851,7 +2846,7 @@ static void rwnx_plat_nvram_set_value_8800d80x2(char *command, char *value)
 
 void rwnx_plat_userconfig_parsing_8800d80x2(char *buffer, int size)
 {
-	rwnx_userconfig_parse_8800d80x2(buffer, size, rwnx_plat_nvram_set_value_8800d80x2);
+	rwnx_userconfig_parse(buffer, size, rwnx_plat_nvram_set_value_8800d80x2);
 }
 
 void rwnx_plat_userconfig_parsing(char *buffer, int size)

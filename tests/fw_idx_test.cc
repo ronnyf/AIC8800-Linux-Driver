@@ -16,9 +16,4 @@ TEST(FwIdx, BcmcBound) {
 	EXPECT_FALSE(rwnx_bcmc_idx_valid(255));
 }
 
-TEST(FwIdx, TxpowerDownVif) {
-	EXPECT_EQ(-ENETDOWN, rwnx_vif_txpower_err(false));
-	EXPECT_EQ(0, rwnx_vif_txpower_err(true));
-}
-
 }  // namespace

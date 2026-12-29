@@ -16,11 +16,6 @@
 #endif
 
 //Parser state
-#define INIT 0
-#define CMD 1
-#define PRINT 2
-#define GET_VALUE 3
-
 extern int flash_erase_len;
 int flash_write_size = 0;
 u32 flash_write_bin_crc = 0;

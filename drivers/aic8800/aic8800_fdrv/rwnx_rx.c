@@ -893,8 +893,7 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     if (ieee80211_is_beacon(mgmt->frame_control)) {
         if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_MESH_POINT) &&
             hw_rxhdr->flags_new_peer &&
-            rwnx_beacon_has_ie(skb->len,
-				   offsetof(struct ieee80211_mgmt, u.beacon.variable))) {
+            skb->len >= offsetof(struct ieee80211_mgmt, u.beacon.variable)) {
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0))
             cfg80211_notify_new_peer_candidate(rwnx_vif->ndev, mgmt->sa,
                                                mgmt->u.beacon.variable,
@@ -2373,7 +2372,7 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
         //Check if monitor interface exists and is open
         rwnx_vif = rwnx_rx_get_vif(rwnx_hw, rwnx_hw->monitor_vif);
         if (!rwnx_vif) {
-            if (rwnx_monitor_only(status, RX_STAT_MONITOR)) {
+            if (status == RX_STAT_MONITOR) {
                 dev_err(rwnx_hw->dev, "Received monitor frame but there is no monitor interface open, skb->len:%u\n", skb->len);
                 dev_kfree_skb(skb);
                 goto end;

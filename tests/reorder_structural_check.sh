@@ -4,17 +4,28 @@
 # the remaining A-MSDU list. Lock ordering has no pure-logic core.
 set -eu
 file=$1
-# reord_flush_tid: del_timer() only, no *_sync before its unlock.
+
+# reord_flush_tid: whole function, no *_sync at all (del_timer only;
+# the handler/worker bail on !enable instead of being cancelled).
 flush=$(grep -n "^static int reord_flush_tid" "$file" | cut -d: -f1)
-deinit=$(grep -n "^void reord_deinit_sta" "$file" | cut -d: -f1)
-unlock=$(awk -v s="$flush" 'NR > s && index($0, "spin_unlock_bh(&rx_priv->stas_reord_lock)") { print NR; exit }' "$file")
-test -n "$flush" && test -n "$deinit" && test -n "$unlock"
-if sed -n "${flush},${unlock}p" "$file" | grep -qE "del_timer_sync|cancel_work_sync"; then
-	echo "reord_flush_tid: *_sync under stas_reord_lock" >&2
+test -n "$flush"
+if sed -n "${flush},/^}/p" "$file" | grep -qE "del_timer_sync|cancel_work_sync"; then
+	echo "reord_flush_tid: *_sync call present" >&2
 	exit 1
 fi
-# reord_deinit_sta: unlock directly after list_del_init.
-awk -v s="$deinit" 'NR > s && index($0, "list_del_init(&reord_info->list)") { getline; if (index($0, "spin_unlock_bh(&rx_priv->stas_reord_lock)")) exit 0; exit 1 }' "$file"
+
+# reord_deinit_sta: unlock directly after list_del_init, and the
+# match must exist (no match = failure, not a pass).
+deinit=$(grep -n "^void reord_deinit_sta" "$file" | cut -d: -f1)
+test -n "$deinit"
+awk -v s="$deinit" '
+	NR > s && !found && index($0, "list_del_init(&reord_info->list)") {
+		found = 1
+		getline
+		if (index($0, "spin_unlock_bh(&rx_priv->stas_reord_lock)")) ok = 1
+	}
+	END { exit !(found && ok) }' "$file"
+
 # Both AP !pframe returns purge the list.
 test "$(grep -c '__skb_queue_purge(&list)' "$file")" -ge 2
 echo "reorder structural check ok"

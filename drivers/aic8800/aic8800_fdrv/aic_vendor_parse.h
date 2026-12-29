@@ -18,6 +18,5 @@ struct aic_mkeep_alive_req {
  * on error it is freed and NULL. */
 int aic_parse_mkeep_alive(const struct nlattr *data, int len, gfp_t kflags,
 			  struct aic_mkeep_alive_req *req);
-int aic_vendor_5ghz_channel_index(int i, int n_2ghz_channels);
 
 #endif /* _AIC_VENDOR_PARSE_H_ */
