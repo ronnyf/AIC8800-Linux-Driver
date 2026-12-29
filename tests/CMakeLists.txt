@@ -16,7 +16,7 @@ target_include_directories(fake_firmware PUBLIC
 add_executable(md5_test md5_test.cc ${DRIVER_DIR}/md5.c)
 target_include_directories(md5_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
-target_link_libraries(md5_test PRIVATE GTest::gtest_main)
+target_link_libraries(md5_test PRIVATE GTest::gmock_main)
 add_test(NAME md5_test COMMAND md5_test)
 
 # rwnx_cfgfile.c uses #include "rwnx_defs.h", which resolves next to the
@@ -30,5 +30,5 @@ add_executable(cfgfile_test cfgfile_test.cc
 	${CMAKE_CURRENT_BINARY_DIR}/src/rwnx_cfgfile.c)
 target_include_directories(cfgfile_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
-target_link_libraries(cfgfile_test PRIVATE fake_firmware GTest::gtest_main)
+target_link_libraries(cfgfile_test PRIVATE fake_firmware GTest::gmock_main)
 add_test(NAME cfgfile_test COMMAND cfgfile_test)

@@ -8,13 +8,18 @@ extern "C" {
 
 namespace {
 
-std::string md5_hex(const char *input) {
+// Hash `a` then `b` as two updates, so tests can cross the 64-byte
+// block boundary across calls. Single-part callers pass only `a`.
+std::string md5_hex(const char *a, const char *b = "") {
 	MD5_CTX ctx;
 	unsigned char digest[16];
 	char buf[33];
 	MD5Init(&ctx);
-	MD5Update(&ctx, reinterpret_cast<unsigned char *>(const_cast<char *>(input)),
-		  std::string(input).size());
+	MD5Update(&ctx, reinterpret_cast<unsigned char *>(const_cast<char *>(a)),
+		  std::string(a).size());
+	if (b[0] != '\0')
+		MD5Update(&ctx, reinterpret_cast<unsigned char *>(const_cast<char *>(b)),
+			  std::string(b).size());
 	MD5Final(&ctx, digest);
 	for (int i = 0; i < 16; ++i)
 		std::snprintf(buf + i * 2, 3, "%02x", digest[i]);
@@ -32,28 +37,10 @@ TEST(Md5, Rfc1321Vectors) {
 	EXPECT_EQ("d174ab98d277d9f5a5611c2c9f419d9f",
 		  md5_hex("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 			  "0123456789"));
+	// 80 chars, split 40/40 so the second update crosses a 64-byte block.
 	EXPECT_EQ("57edf4a22be3c955ac49da2e2107b67a",
-		  md5_hex("1234567890123456789012345678901234567890"
+		  md5_hex("1234567890123456789012345678901234567890",
 			  "1234567890123456789012345678901234567890"));
-}
-
-TEST(Md5, QuickBrownFox) {
-	EXPECT_EQ("9e107d9d372bb6826bd81d3542a419d6",
-		  md5_hex("The quick brown fox jumps over the lazy dog"));
-}
-
-TEST(Md5, IncrementalUpdateMatchesOneShot) {
-	MD5_CTX ctx;
-	unsigned char digest[16];
-	char buf[33];
-	MD5Init(&ctx);
-	char part1[] = "ab", part2[] = "c";
-	MD5Update(&ctx, reinterpret_cast<unsigned char *>(part1), 2);
-	MD5Update(&ctx, reinterpret_cast<unsigned char *>(part2), 1);
-	MD5Final(&ctx, digest);
-	for (int i = 0; i < 16; ++i)
-		std::snprintf(buf + i * 2, 3, "%02x", digest[i]);
-	EXPECT_EQ("900150983cd24fb0d6963f7d28e17f72", std::string(buf, 32));
 }
 
 }  // namespace

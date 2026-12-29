@@ -1,0 +1,23 @@
+name: Unit tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  unit-tests:
+    name: GoogleTest unit suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libgtest-dev libgmock-dev
+      - name: Build and run
+        run: |
+          cmake -S tests -B tests/build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build tests/build -j"$(nproc)"
+          ctest --test-dir tests/build --output-on-failure
