@@ -336,7 +336,7 @@ static bool aicwf_another_ptk_1(struct rx_buff *buffer)
         return false;
     }
 
-    if(buffer->len < 2) {
+    if(buffer->len < 3) {
         return false;
     }
 
@@ -559,6 +559,7 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
     u16 aggr_len = 0, adjust_len = 0;
     u8 *data = NULL;
     u8_l *msg = NULL;
+    struct ipc_e2a_msg *ipc_msg = NULL;
 //#ifdef CONFIG_USB_RX_AGGR
 //    struct sk_buff *skb_inblock = NULL;
     u8 cnt = 0 ;
@@ -587,14 +588,15 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
                 data = buffer->read;
                 pkt_len = (*data | (*(data + 1) << 8));
                 //printk("%s cnt:%d pkt_len:%d \r\n", __func__, cnt, pkt_len);
-#ifndef CONFIG_USB_RX_REASSEMBLE
-                if (pkt_len > buffer->len) {
-                    AICWFDBG(LOGERROR, "%s pkt_len:%d buffer->len:%d\r\n", __func__, pkt_len, buffer->len);
-                    aicwf_prealloc_rxbuff_free(buffer, &rx_priv->rxbuff_lock);
-                    atomic_dec(&rx_priv->rx_cnt);
-                    return -EBADE;
+                if ((data[2] & USB_TYPE_CFG) != USB_TYPE_CFG) {
+                    if (pkt_len + RX_HWHRD_LEN > buffer->len) {
+                        AICWFDBG(LOGERROR, "%s pkt_len:%d buffer->len:%d\r\n", __func__, pkt_len, buffer->len);
+                        break;
+                    }
+                } else if (ALIGN(pkt_len, RX_ALIGNMENT) + 4 > buffer->len) {
+                    AICWFDBG(LOGERROR, "%s config pkt_len:%d buffer->len:%d\r\n", __func__, pkt_len, buffer->len);
+                    break;
                 }
-#endif
 
                 if((data[2] & USB_TYPE_CFG) != USB_TYPE_CFG) { // type : data
                     aggr_len = pkt_len + RX_HWHRD_LEN;
@@ -602,9 +604,7 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
                     skb_inblock = __dev_alloc_skb(aggr_len + CCMP_OR_WEP_INFO, GFP_KERNEL);
                     if (skb_inblock == NULL) {
                         txrx_err("no more space! skip\n");
-                        aicwf_prealloc_rxbuff_free(buffer, &rx_priv->rxbuff_lock);
-                        atomic_dec(&rx_priv->rx_cnt);
-                        return -EBADE;
+                        break;
                     }
 
                     skb_put(skb_inblock, aggr_len);
@@ -623,13 +623,21 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
                     msg = kmalloc(aggr_len+4, GFP_KERNEL);
                     if(msg == NULL){
                         txrx_err("no more space for msg!\n");
-                        aicwf_prealloc_rxbuff_free(buffer, &rx_priv->rxbuff_lock);
-                        return -EBADE;
+                        break;
                     }
                     memcpy(msg, data, aggr_len + 4);
 
-                    if(((*(msg + 2) & 0x7f) == USB_TYPE_CFG_CMD_RSP) && (rx_priv->usbdev->bus_if->state != (int)USB_DOWN_ST))
-                        rwnx_rx_handle_msg(rx_priv->usbdev->rwnx_hw, (struct ipc_e2a_msg *)(msg + 4));
+                    if ((*(msg + 2) & 0x7f) == USB_TYPE_CFG_CMD_RSP) {
+                        ipc_msg = (struct ipc_e2a_msg *)(msg + 4);
+                        if (aggr_len < offsetof(struct ipc_e2a_msg, param) ||
+                            ipc_msg->param_len > aggr_len - offsetof(struct ipc_e2a_msg, param)) {
+                            AICWFDBG(LOGERROR, "%s invalid CMD_RSP length aggr_len:%d\r\n", __func__, aggr_len);
+                            kfree(msg);
+                            break;
+                        }
+                        if (rx_priv->usbdev->bus_if->state != (int)USB_DOWN_ST)
+                            rwnx_rx_handle_msg(rx_priv->usbdev->rwnx_hw, ipc_msg);
+                    }
 
                     if((*(msg + 2) & 0x7f) == USB_TYPE_CFG_DATA_CFM)
                         aicwf_usb_host_tx_cfm_handler(&(rx_priv->usbdev->rwnx_hw->usb_env), (u32 *)(msg + 4));
@@ -668,14 +676,19 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
             data = buffer->data;
             pkt_len = (*data | (*(data + 1) << 8));
             //printk("p:%d, s:%d , %x\n", pkt_len, skb->len, data[2]);
-#ifndef CONFIG_USB_RX_REASSEMBLE
-            if (pkt_len > buffer->len) {
-                AICWFDBG(LOGERROR, "%s pkt_len:%d buffer->len:%d\r\n", __func__, pkt_len, buffer->len);
+            if ((data[2] & USB_TYPE_CFG) != USB_TYPE_CFG) {
+                if (pkt_len + RX_HWHRD_LEN > buffer->len) {
+                    AICWFDBG(LOGERROR, "%s pkt_len:%d buffer->len:%d\r\n", __func__, pkt_len, buffer->len);
+                    aicwf_prealloc_rxbuff_free(buffer, &rx_priv->rxbuff_lock);
+                    atomic_dec(&rx_priv->rx_cnt);
+                    continue;
+                }
+            } else if (ALIGN(pkt_len, RX_ALIGNMENT) + 4 > buffer->len) {
+                AICWFDBG(LOGERROR, "%s config pkt_len:%d buffer->len:%d\r\n", __func__, pkt_len, buffer->len);
                 aicwf_prealloc_rxbuff_free(buffer, &rx_priv->rxbuff_lock);
                 atomic_dec(&rx_priv->rx_cnt);
                 continue;
             }
-#endif
             if((data[2] & USB_TYPE_CFG) != USB_TYPE_CFG) { // type : data
                 skb_inblock = __dev_alloc_skb(pkt_len + RX_HWHRD_LEN + CCMP_OR_WEP_INFO, GFP_KERNEL);
                 if (skb_inblock == NULL) {
@@ -700,12 +713,24 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
                 if(msg == NULL){
                     txrx_err("no more space for msg!\n");
                     aicwf_prealloc_rxbuff_free(buffer, &rx_priv->rxbuff_lock);
-                    return -EBADE;
+                    atomic_dec(&rx_priv->rx_cnt);
+                    continue;
                 }
                 memcpy(msg, data, aggr_len + 4);
 
-                if(((*(msg + 2) & 0x7f) == USB_TYPE_CFG_CMD_RSP) && (rx_priv->usbdev->bus_if->state != (int)USB_DOWN_ST))
-                    rwnx_rx_handle_msg(rx_priv->usbdev->rwnx_hw, (struct ipc_e2a_msg *)(msg + 4));
+                if ((*(msg + 2) & 0x7f) == USB_TYPE_CFG_CMD_RSP) {
+                    ipc_msg = (struct ipc_e2a_msg *)(msg + 4);
+                    if (aggr_len < offsetof(struct ipc_e2a_msg, param) ||
+                        ipc_msg->param_len > aggr_len - offsetof(struct ipc_e2a_msg, param)) {
+                        AICWFDBG(LOGERROR, "%s invalid CMD_RSP length aggr_len:%d\r\n", __func__, aggr_len);
+                        kfree(msg);
+                        aicwf_prealloc_rxbuff_free(buffer, &rx_priv->rxbuff_lock);
+                        atomic_dec(&rx_priv->rx_cnt);
+                        continue;
+                    }
+                    if (rx_priv->usbdev->bus_if->state != (int)USB_DOWN_ST)
+                        rwnx_rx_handle_msg(rx_priv->usbdev->rwnx_hw, ipc_msg);
+                }
 
                 if((*(msg + 2) & 0x7f) == USB_TYPE_CFG_DATA_CFM)
                     aicwf_usb_host_tx_cfm_handler(&(rx_priv->usbdev->rwnx_hw->usb_env), (u32 *)(msg + 4));
