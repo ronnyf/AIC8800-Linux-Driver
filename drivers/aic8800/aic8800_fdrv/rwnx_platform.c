@@ -3492,7 +3492,6 @@ int rwnx_platform_init(struct rwnx_plat *rwnx_plat, void **platform_data)
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
     rwnx_plat->enabled = false;
-    rwnx_plat->wait_disconnect_cb = false;
     g_rwnx_plat = rwnx_plat;
 
 #if defined CONFIG_RWNX_FULLMAC

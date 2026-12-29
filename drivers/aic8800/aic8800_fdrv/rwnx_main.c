@@ -542,8 +542,6 @@ static const int rwnx_hwq2uapsd[NL80211_NUM_ACS] = {
 #define P2P_ALIVE_TIME_MS       (1*1000)
 #define P2P_ALIVE_TIME_COUNT    200
 
-struct semaphore aicwf_deinit_sem;
-atomic_t aicwf_deinit_atomic;
 
 int aicwf_dbg_level = LOGERROR;
 module_param(aicwf_dbg_level, int, 0660);
@@ -9135,6 +9133,10 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 #endif
     aicwf_wakeup_lock_deinit(rwnx_hw);
 
+#ifdef AICWF_USB_SUPPORT
+    if (rwnx_hw->usbdev)
+        rwnx_hw->usbdev->rwnx_hw = NULL;
+#endif
 	if(rwnx_hw->wiphy){
     	wiphy_free(rwnx_hw->wiphy);
 	}
@@ -9172,9 +9174,6 @@ static int __init rwnx_mod_init(void)
     rwnx_print_version();
 	AICWFDBG(LOGINFO, "RELEASE DATE:%s \r\n", RELEASE_DATE);
 	rwnx_init_cmd_array();
-
-	sema_init(&aicwf_deinit_sem, 1);
-	atomic_set(&aicwf_deinit_atomic, 1);
 
 	init_completion(&hostif_register_done);
 
