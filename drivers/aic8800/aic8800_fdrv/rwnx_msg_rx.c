@@ -12,6 +12,7 @@
 
 #include <linux/vmalloc.h>
 #include "rwnx_defs.h"
+#include "rwnx_rx_bounds.h"
 #include "rwnx_prof.h"
 #include "rwnx_tx.h"
 #ifdef CONFIG_RWNX_BFMER
@@ -694,8 +695,10 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 	if (msg->param_len < offsetof(struct scanu_result_ind, payload))
 		return 0;
 	len = ind->length;
-	if (len < offsetof(struct ieee80211_mgmt, u.probe_resp.variable) ||
-	    offsetof(struct scanu_result_ind, payload) + len > msg->param_len)
+	if (!rwnx_scan_ind_in_bounds(offsetof(struct scanu_result_ind, payload),
+				     len,
+				     offsetof(struct ieee80211_mgmt, u.probe_resp.variable),
+				     msg->param_len))
 		return 0;
 
 #if 0    

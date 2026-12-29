@@ -81,3 +81,9 @@ add_test(NAME fw_idx_test COMMAND fw_idx_test)
 add_test(NAME staloss_lock_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/staloss_lock_check.sh
 		${DRIVER_DIR}/rwnx_main.c)
+
+add_executable(rx_bounds_test rx_bounds_test.cc)
+target_include_directories(rx_bounds_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(rx_bounds_test PRIVATE GTest::gtest_main)
+add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
