@@ -556,7 +556,7 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
     struct sk_buff *skb_inblock = NULL;
 
     u16 pkt_len = 0;
-    u16 aggr_len = 0, adjust_len = 0;
+    u32 aggr_len = 0, adjust_len = 0;
     u8 *data = NULL;
     u8_l *msg = NULL;
     struct ipc_e2a_msg *ipc_msg = NULL;
