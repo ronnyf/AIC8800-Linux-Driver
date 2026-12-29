@@ -78,7 +78,7 @@ drivers/aic8800/
 └── Makefile
 ```
 
-Key files: `rwnx_main.c`, `rwnx_tx.c/rwnx_rx.c`, `rwnx_msg_tx.c/rwnx_msg_rx.c`, `rwnx_cmds.c`, `rwnx_cfgfile.c`, `aicwf_compat_*.c`
+Key files: `rwnx_main.c`, `rwnx_tx.c/rwnx_rx.c`, `rwnx_msg_tx.c/rwnx_msg_rx.c`, `rwnx_cmds.c`, `aicwf_compat_*.c`
 
 ## Kernel Compatibility
 

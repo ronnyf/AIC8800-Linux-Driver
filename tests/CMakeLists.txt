@@ -4,8 +4,6 @@ project(aic8800-unit-tests C CXX)
 # Userspace unit tests for pure-logic driver code. The real .c files are
 # compiled unmodified against tests/shims/ (stub <linux/*.h> headers).
 # Kernel-coupled code (skb, cfg80211, USB) is out of scope.
-# rwnx_cfgfile.c was dropped: both callers are #if 0'd out, so it never
-# runs on hardware. MD5 is live (rwnx_platform.c firmware checksum log).
 enable_testing()
 find_package(GTest REQUIRED)
 
