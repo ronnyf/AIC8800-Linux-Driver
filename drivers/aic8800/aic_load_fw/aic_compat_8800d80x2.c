@@ -383,8 +383,10 @@ static int aicbt_ext_patch_data_load(struct aic_usb_dev *usb_dev, struct aicbt_p
 
 int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
 {
-#ifdef CONFIG_USB_BT
     struct aicbt_patch_table *head = NULL;
+    int i = 0;
+    int ret = 0;
+#ifdef CONFIG_USB_BT
     struct aicbt_patch_info_t patch_info = {
         .info_len          = 0,
         .adid_addrinf      = 0,
@@ -397,8 +399,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         .adid_flag         = 0,
     };
 
-    int i = 0;
-
 #ifdef CONFIG_LOAD_BT_CONF
     aicbt_parse_config(usb_dev, FW_BT_CONF_NAME_8800D80X2);
 #endif
@@ -410,11 +410,8 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
     }
     if (head == NULL){
         AICWFDBG(LOGERROR, "aicbt_patch_table_alloc fail\n");
-        return -1;
-    }
-
-    if(head == NULL){
-        return -1;
+        ret = -1;
+        goto out;
     }
     if (chip_id < CHIP_REV_U05) {
         patch_info.addr_adid = FW_RAM_ADID_BASE_ADDR_8800D80X2_U03;
@@ -425,14 +422,13 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
     }
     if (aicbt_patch_info_unpack(&patch_info, head) || patch_info.info_len == 0) {
         AICWFDBG(LOGERROR, "%s, aicbt_patch_info_unpack fail\n", __func__);
-        aicbt_patch_table_free(head);
-        return -1;
+        ret = -1;
+        goto out;
     }
 
     AICWFDBG(LOGINFO, "addr_adid 0x%x, addr_patch 0x%x\n", patch_info.addr_adid, patch_info.addr_patch);
 
     if (chip_mcu_id) {
-        int ret = 0;
         u32 retry = 0;
         const u32 mem_addr = 0x40506030;
         const u32 mem_addr2 = 0x40506004;
@@ -441,20 +437,20 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         ret = rwnx_send_dbg_mem_read_req(usb_dev, mem_addr, &rd_mem_addr_cfm);
         if (ret) {
             AICWFDBG(LOGERROR, "%x rd fail: %d\n", mem_addr, ret);
-            return ret;
+            goto out;
         }
         if (0 == (rd_mem_addr_cfm.memdata & (0x01UL << 2))) {
             ret = rwnx_send_dbg_mem_read_req(usb_dev, mem_addr2, &rd_mem_addr_cfm);
             if (ret) {
                 AICWFDBG(LOGERROR, "%x rd fail: %d\n", mem_addr2, ret);
-                return ret;
+                goto out;
             }
             mem_data = (rd_mem_addr_cfm.memdata | (0x01UL << 17)) & (~(0x01UL << 18));
 
             ret = rwnx_send_dbg_mem_write_req(usb_dev, mem_addr2, mem_data);
             if (ret) {
                 AICWFDBG(LOGERROR, "%x wr fail: %d\n", mem_addr2, ret);
-                return ret;
+                goto out;
             }
             mdelay(1);
 
@@ -462,14 +458,15 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
                 ret = rwnx_send_dbg_mem_read_req(usb_dev, mem_addr, &rd_mem_addr_cfm);
                 if (ret) {
                     AICWFDBG(LOGERROR, "%x rd fail: %d\n", mem_addr, ret);
-                    return ret;
+                    goto out;
                 }
                 if (0 == (rd_mem_addr_cfm.memdata & (0x01UL << 2))) {
                     mdelay(1);
                     retry++;
                     if (retry > 20) {
                         AICWFDBG(LOGERROR, "bt pwron timeout\n");
-                        return -1;
+                        ret = -1;
+                        goto out;
                     }
                 } else {
                     break;
@@ -484,18 +481,24 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         if (chip_id < CHIP_REV_U05){
 #ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U03)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_patch, FW_PATCH_BASE_NAME_8800D80X2_U03)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
             if (aicbt_ext_patch_data_load(usb_dev, &patch_info, FW_PATCH_BASE_NAME_8800D80X2_U03_EXT)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
-            if (aicbt_patch_table_load(usb_dev, head)) {
-                return -1;
+            ret = aicbt_patch_table_load(usb_dev, head);
+            head = NULL;
+            if (ret) {
+                ret = -1;
+                goto out;
             }
 
             mdelay(100);
@@ -520,16 +523,22 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         }else {
 #ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U05)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_patch, FW_PATCH_BASE_NAME_8800D80X2_U05)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
             if (aicbt_ext_patch_data_load(usb_dev, &patch_info, FW_PATCH_BASE_NAME_8800D80X2_U05_EXT)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
-            if (aicbt_patch_table_load(usb_dev, head)) {
-                return -1;
+            ret = aicbt_patch_table_load(usb_dev, head);
+            head = NULL;
+            if (ret) {
+                ret = -1;
+                goto out;
             }
 
             mdelay(100);
@@ -548,19 +557,25 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         if (chip_id < CHIP_REV_U05){
 #ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U03)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_patch, FW_PATCH_BASE_NAME_8800D80X2_U03)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
             if (aicbt_ext_patch_data_load(usb_dev, &patch_info, FW_PATCH_BASE_NAME_8800D80X2_U03_EXT)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
-            if (aicbt_patch_table_load(usb_dev, head)) {
-                return -1;
+            ret = aicbt_patch_table_load(usb_dev, head);
+            head = NULL;
+            if (ret) {
+                ret = -1;
+                goto out;
             }
 
             mdelay(100);
@@ -576,19 +591,25 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         } else {
 #ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U05)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_patch, FW_PATCH_BASE_NAME_8800D80X2_U05)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
             if (aicbt_ext_patch_data_load(usb_dev, &patch_info, FW_PATCH_BASE_NAME_8800D80X2_U05_EXT)) {
-                return -1;
+                ret = -1;
+                goto out;
             }
 
-            if (aicbt_patch_table_load(usb_dev, head)) {
-                return -1;
+            ret = aicbt_patch_table_load(usb_dev, head);
+            head = NULL;
+            if (ret) {
+                ret = -1;
+                goto out;
             }
 
             mdelay(100);
@@ -745,7 +766,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         }
         //rwnx_send_dbg_start_app_req(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR_8800D80, HOST_START_APP_AUTO);
         
-        int ret;
         ret = rwnx_send_dbg_mem_write_req(usb_dev, 0x40500048, RAM_FW_BLE_SCAN_WAKEUP_ADDR_8800D80);
         if (ret) {
             AICWFDBG(LOGERROR, "%x write fail\n", ret);
@@ -758,11 +778,18 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
 
         kfree(wakeup_param);
         
-        return -1;
+        ret = -1;
+        goto out;
 
     }
 
-    return 0;
+    ret = 0;
+    goto out;
+
+out:
+    if (head)
+        aicbt_patch_table_free(head);
+    return ret;
 }
 
 
