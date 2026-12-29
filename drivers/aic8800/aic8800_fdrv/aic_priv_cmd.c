@@ -1681,7 +1681,7 @@ int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val)
     u8 phymode = 0;
     u32 tx_phyrate = 0, rx_phyrate = 0;
     struct aicwf_cs_info cs_info;
-    struct station_info sinfo;
+    struct station_info sinfo = { 0 };
     struct rwnx_sta_stats *stats;
     struct rx_vector_2 *rx_vect2;
     struct rwnx_chanctx *ctxt;
@@ -1710,6 +1710,8 @@ int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val)
     memcpy(cs_info.countrycode, country_code, 4);
 
     if((sta == NULL) && (RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_AP)) {
+        if (!rwnx_chanctx_valid(vif->rwnx_hw, vif->ch_index) || !vif->up)
+            return 0;
         sta  = &vif->rwnx_hw->sta_table[vif->ap.bcmc_index];
         ctxt = &vif->rwnx_hw->chanctx_table[vif->ch_index];
         sta->center_freq = ctxt->chan_def.chan->center_freq;
