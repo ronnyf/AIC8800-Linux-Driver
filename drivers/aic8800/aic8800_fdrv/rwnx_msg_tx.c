@@ -3311,7 +3311,7 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
     /* Set parameters for the MM_STA_ADD_REQ message */
     memcpy(&(req->mac_addr.array[0]), mac, ETH_ALEN);
 
-    rate_len = min_t(u8, link_sta_params->supported_rates_len, MAC_RATESET_LEN);
+	rate_len = min_t(u8, link_sta_params->supported_rates_len, MAC_RATESET_LEN);
 	req->rate_set.length = rate_len;
 	for (i = 0; i < rate_len; i++)
 		req->rate_set.array[i] = link_sta_params->supported_rates[i];

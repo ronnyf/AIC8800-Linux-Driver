@@ -1049,11 +1049,11 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	sta = rwnx_get_tx_priv(rwnx_vif, skb, &tid);
 	if (!sta)
 		goto free;
-    if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_AP ||
-         RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_GO) &&
-        !rwnx_vif->use_4addr && !is_multicast_ether_addr(eth_t.h_dest) &&
-        !ether_addr_equal(sta->mac_addr, eth_t.h_dest))
-        goto free;
+	if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_AP ||
+	     RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_GO) &&
+	    !rwnx_vif->use_4addr && !is_multicast_ether_addr(eth_t.h_dest) &&
+	    !ether_addr_equal(sta->mac_addr, eth_t.h_dest))
+		goto free;
 
 	txq = rwnx_txq_sta_get(sta, tid, rwnx_hw);
 	if (txq->idx == TXQ_INACTIVE)
@@ -1159,11 +1159,11 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
 	spin_lock_bh(&rwnx_hw->tx_lock);
-    if (txq->idx == TXQ_INACTIVE) {
-        spin_unlock_bh(&rwnx_hw->tx_lock);
-        kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
-        goto free;
-    }
+	if (txq->idx == TXQ_INACTIVE) {
+		spin_unlock_bh(&rwnx_hw->tx_lock);
+		kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
+		goto free;
+	}
 	if (rwnx_txq_queue_skb(skb, txq, rwnx_hw, false))
 		rwnx_hwq_process(rwnx_hw, txq->hwq);
 	spin_unlock_bh(&rwnx_hw->tx_lock);
