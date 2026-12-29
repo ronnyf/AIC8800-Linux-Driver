@@ -689,7 +689,14 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 	u8 *ie;
 	size_t ielen;
 	u16 capability, beacon_interval;
-	u16 len = ind->length;
+	u16 len;
+
+	if (msg->param_len < offsetof(struct scanu_result_ind, payload))
+		return 0;
+	len = ind->length;
+	if (len < offsetof(struct ieee80211_mgmt, u.probe_resp.variable) ||
+	    offsetof(struct scanu_result_ind, payload) + len > msg->param_len)
+		return 0;
 
 #if 0    
 	const u8 *ie = mgmt->u.beacon.variable;

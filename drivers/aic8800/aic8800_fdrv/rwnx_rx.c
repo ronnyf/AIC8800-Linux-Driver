@@ -891,7 +891,8 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 
     if (ieee80211_is_beacon(mgmt->frame_control)) {
         if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_MESH_POINT) &&
-            hw_rxhdr->flags_new_peer) {
+            hw_rxhdr->flags_new_peer &&
+            skb->len >= offsetof(struct ieee80211_mgmt, u.beacon.variable)) {
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0))
             cfg80211_notify_new_peer_candidate(rwnx_vif->ndev, mgmt->sa,
                                                mgmt->u.beacon.variable,
@@ -926,8 +927,9 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
         cfg80211_rx_unprot_mlme_mgmt(rwnx_vif->ndev, skb->data, skb->len);
         #endif
     } else if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_STATION) &&
-               (ieee80211_is_action(mgmt->frame_control) &&
-                (mgmt->u.action.category == 6))) {
+               skb->len >= offsetof(struct ieee80211_mgmt, u.action) + 14 &&
+               ieee80211_is_action(mgmt->frame_control) &&
+               (mgmt->u.action.category == 6)) {
         struct cfg80211_ft_event_params ft_event;
         ft_event.target_ap = (uint8_t *)&mgmt->u.action + ETH_ALEN + 2;
         ft_event.ies = (uint8_t *)&mgmt->u.action + ETH_ALEN * 2 + 2;
@@ -2125,7 +2127,7 @@ static void remove_sec_hdr_mgmt_frame(struct hw_rxhdr *hw_rxhdr,struct sk_buff *
 void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 vif_idx,
                                         struct sk_buff_head *list)
 {
-	u16 len_alligned = 0;
+	u32 len_alligned = 0;
 	u16 sublen = 0;
 	struct sk_buff *sub_skb = NULL;
     struct rwnx_vif *rwnx_vif;
@@ -2139,14 +2141,11 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
         sub_skb = NULL;
         while (skb->len > 16) {
             sublen = (skb->data[12]<<8)|(skb->data[13]);
-            if (skb->len > (sublen+14))
-                len_alligned = roundup(sublen + 14, 4);
-            else if (skb->len == (sublen+14))
-                len_alligned = sublen+14;
-            else {
-                AICWFDBG(LOGERROR, "accroding to amsdu: this will not happen\n");
+            if (sublen < 8 || sublen > skb->len - 14)
                 break;
-            }
+            len_alligned = roundup(sublen + 14, 4);
+            if (len_alligned > skb->len)
+                len_alligned = skb->len;
             //printk("sublen = %d, %x, %x, %x, %x\r\n", sublen,skb->data[0], skb->data[1], skb->data[12], skb->data[13]);
 #if 1
             sub_skb = __dev_alloc_skb(sublen - 6 + 12, GFP_ATOMIC);
@@ -2162,7 +2161,7 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
             rwnx_vif = rwnx_rx_get_vif(rwnx_hw, vif_idx);
             if (!rwnx_vif) {
                 AICWFDBG(LOGERROR, "frame received but no active vif (%d), skb->len:%u\n", vif_idx, skb->len);
-                //dev_kfree_skb(sub_skb);
+                dev_kfree_skb(sub_skb);
                 break;
             }
             __skb_queue_tail(list, sub_skb);
@@ -2225,6 +2224,7 @@ extern void rwnx_data_dump(char* tag, void* data, unsigned long len);
 u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
 {
     struct hw_rxhdr *hw_rxhdr;
+    struct hw_rxhdr hdr;
     struct rxdesc_tag *rxdesc = NULL;
     struct rwnx_vif *rwnx_vif;
     struct sk_buff *skb  = hostid;
@@ -2395,7 +2395,7 @@ check_len_update:
 		if ((skb->data[0] & 0x0f) == 0x08) {
 			if ((skb->data[0] & 0x80) == 0x80) {//qos data
 				hdr_len = 26;
-				tid = skb->data[24] & 0x0F;
+				tid = skb->data[24] & 0x07;
 				is_qos = 1;
 				if (skb->data[24] & 0x80)
 					is_amsdu = 1;
@@ -2580,6 +2580,7 @@ check_len_update:
 								spin_unlock_bh(&rwnx_hw->defrag_lock);
 								return 0;
 							}
+							hdr = *hw_rxhdr;
 							dev_kfree_skb(skb);
 
 							skb_tmp = defrag_info->skb;
@@ -2589,7 +2590,8 @@ check_len_update:
 							del_timer_sync(&defrag_info->defrag_timer);
 							kfree(defrag_info);
 
-							if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb_tmp, hw_rxhdr))
+							if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb_tmp, &hdr) &&
+							    !hdr.flags_is_amsdu)
 								dev_kfree_skb(skb_tmp);
 
 							return 0;
