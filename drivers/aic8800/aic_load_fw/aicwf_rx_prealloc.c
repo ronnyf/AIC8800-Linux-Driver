@@ -4,6 +4,7 @@
 #include <linux/netdevice.h>
 #include <linux/skbuff.h>
 #include "aicwf_rx_prealloc.h"
+#include "aic_rxbuff_pool.h"
 #include "aicwf_debug.h"
 
 #ifdef CONFIG_PREALLOC_RX_SKB
@@ -37,17 +38,13 @@ struct rx_buff *aicwf_prealloc_rxbuff_alloc(spinlock_t *lock __attribute__((unus
     spin_lock_irqsave(&aic_rx_buff_lock, flags);
     rx_buff_list_ava = atomic_read(&aic_rx_buff_list.rxbuff_list_len);
 
-    if (list_empty(&aic_rx_buff_list.rxbuff_list)) {
-        spin_unlock_irqrestore(&aic_rx_buff_lock, flags);
+    rxbuff = aic_rxbuff_take(&aic_rx_buff_list.rxbuff_list,
+			     &aic_rx_buff_list.rxbuff_list_len);
+    spin_unlock_irqrestore(&aic_rx_buff_lock, flags);
+    if (!rxbuff) {
         AICWFDBG(LOGERROR, "%s %d, rxbuff list is empty\r\n", __func__, __LINE__);
         return NULL;
-    } else {
-		rxbuff = list_first_entry(&aic_rx_buff_list.rxbuff_list,
-					   struct rx_buff, queue);
-		list_del_init(&rxbuff->queue);
-        atomic_dec(&aic_rx_buff_list.rxbuff_list_len);
-	}
-    spin_unlock_irqrestore(&aic_rx_buff_lock, flags);
+    }
     //printk("len:%d\n", aic_rx_buff_list.rxbuff_list_len);
     memset(rxbuff->data, 0, aic_rxbuff_size);
     rxbuff->len = 0;
@@ -63,8 +60,8 @@ void aicwf_prealloc_rxbuff_free(struct rx_buff *rxbuff, spinlock_t *lock __attri
     unsigned long flags;
 
     spin_lock_irqsave(&aic_rx_buff_lock, flags);
-	list_add_tail(&rxbuff->queue, &aic_rx_buff_list.rxbuff_list);
-	atomic_inc(&aic_rx_buff_list.rxbuff_list_len);
+	aic_rxbuff_return(rxbuff, &aic_rx_buff_list.rxbuff_list,
+			  &aic_rx_buff_list.rxbuff_list_len);
     rx_buff_list_ava = atomic_read(&aic_rx_buff_list.rxbuff_list_len);
     spin_unlock_irqrestore(&aic_rx_buff_lock, flags);
 }

@@ -48,6 +48,7 @@ obj-$(CONFIG_AIC_LOADFW_SUPPORT) := $(MODULE_NAME).o
 $(MODULE_NAME)-y := 	aic_bluetooth_main.o \
 					aicbluetooth.o \
 					aic_userconfig.o \
+					aic_rxbuff_pool.o \
 					aicwf_usb.o \
 					aic_txrxif.o \
 					aicbluetooth_cmds.o \

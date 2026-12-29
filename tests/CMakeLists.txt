@@ -62,3 +62,10 @@ target_include_directories(priv_parse_test PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
 target_link_libraries(priv_parse_test PRIVATE GTest::gtest_main)
 add_test(NAME priv_parse_test COMMAND priv_parse_test)
+
+add_executable(rxbuff_pool_test rxbuff_pool_test.cc
+	${LOADFW_DIR}/aic_rxbuff_pool.c)
+target_include_directories(rxbuff_pool_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
+target_link_libraries(rxbuff_pool_test PRIVATE GTest::gtest_main)
+add_test(NAME rxbuff_pool_test COMMAND rxbuff_pool_test)

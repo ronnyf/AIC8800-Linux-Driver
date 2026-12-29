@@ -3,14 +3,7 @@
 
 #ifdef CONFIG_PREALLOC_RX_SKB
 
-struct rx_buff {
-    struct list_head queue;
-    unsigned char *data;
-    u32 len;
-    uint8_t *start;
-    uint8_t *end;
-    uint8_t *read;
-};
+#include "aic_rxbuff_pool.h"
 
 struct aicwf_rx_buff_list {
     struct list_head rxbuff_list;
