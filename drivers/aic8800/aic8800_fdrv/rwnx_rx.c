@@ -1614,8 +1614,8 @@ static int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u
         }
         plist = phead->next;
         prframe = list_entry(plist, struct recv_msdu, reord_pending_list);
+        list_del_init(&prframe->reord_pending_list);
         reord_single_frame_ind(rx_priv, prframe);
-        list_del_init(&(prframe->reord_pending_list));
     }
 
 	AICWFDBG(LOGINFO, "flush:tid=%d", tid);
