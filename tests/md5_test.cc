@@ -10,16 +10,16 @@ namespace {
 
 // Hash `a` then `b` as two updates, so tests can cross the 64-byte
 // block boundary across calls. Single-part callers pass only `a`.
-std::string md5_hex(const char *a, const char *b = "") {
+std::string md5_hex(const std::string &a, const std::string &b = "") {
 	MD5_CTX ctx;
 	unsigned char digest[16];
 	char buf[33];
 	MD5Init(&ctx);
-	MD5Update(&ctx, reinterpret_cast<unsigned char *>(const_cast<char *>(a)),
-		  std::string(a).size());
-	if (b[0] != '\0')
-		MD5Update(&ctx, reinterpret_cast<unsigned char *>(const_cast<char *>(b)),
-			  std::string(b).size());
+	MD5Update(&ctx, reinterpret_cast<unsigned char *>(const_cast<char *>(a.data())),
+		  a.size());
+	if (!b.empty())
+		MD5Update(&ctx, reinterpret_cast<unsigned char *>(const_cast<char *>(b.data())),
+			  b.size());
 	MD5Final(&ctx, digest);
 	for (int i = 0; i < 16; ++i)
 		std::snprintf(buf + i * 2, 3, "%02x", digest[i]);
@@ -41,6 +41,10 @@ TEST(Md5, Rfc1321Vectors) {
 	EXPECT_EQ("57edf4a22be3c955ac49da2e2107b67a",
 		  md5_hex("1234567890123456789012345678901234567890",
 			  "1234567890123456789012345678901234567890"));
+	// One million 'a' in a single update: exercises the multi-block loop
+	// in MD5Update (inputlen >= partlen + 64).
+	EXPECT_EQ("7707d6ae4e027c70eea2a935c2296f21",
+		  md5_hex(std::string(1000000, 'a')));
 }
 
 }  // namespace

@@ -15,7 +15,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake libgtest-dev libgmock-dev
+          sudo apt-get install -y cmake libgtest-dev
       - name: Build and run
         run: |
           cmake -S tests -B tests/build -DCMAKE_BUILD_TYPE=Debug
