@@ -469,6 +469,7 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
         ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd);
     } else {
         aicwf_set_cmd_tx((void *)(rwnx_hw->usbdev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
+        kfree(msg);
     }
 
     if(!reqcfm || ret)
