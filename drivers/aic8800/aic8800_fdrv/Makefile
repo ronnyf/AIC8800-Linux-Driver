@@ -178,7 +178,6 @@ $(MODULE_NAME)-y := \
 	rwnx_utils.o           \
 	rwnx_cmds.o            \
 	rwnx_irqs.o            \
-	rwnx_cfgfile.o         \
 	rwnx_strs.o            \
 	rwnx_rx.o              \
 	rwnx_tx.o              \
