@@ -2880,11 +2880,11 @@ int aicwf_set_rf_config_8800dc(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_c
 	int ret = 0;
 
 	if ((ret = rwnx_send_txpwr_lvl_req(rwnx_hw))) {
-		return -1;
+		return ret;
 	}
 
 	if ((ret = rwnx_send_txpwr_ofst_req(rwnx_hw))) {
-		return -1;
+		return ret;
 	}
 
 
@@ -2892,36 +2892,36 @@ int aicwf_set_rf_config_8800dc(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_c
         #if !defined(CONFIG_EXT_FEM_8800DCDW)
         if (IS_CHIP_ID_H()) {
             if ((ret = rwnx_send_rf_config_req(rwnx_hw, 0,    1, (u8_l *)wifi_txgain_table_24g_8800dcdw_h, 128)))
-                return -1;
+                return ret;
             if ((ret = rwnx_send_rf_config_req(rwnx_hw, 16,    1, (u8_l *)wifi_txgain_table_24g_1_8800dcdw_h, 128)))
-                return -1;
+                return ret;
         } else {
             if ((ret = rwnx_send_rf_config_req(rwnx_hw, 0,    1, (u8_l *)wifi_txgain_table_24g_8800dcdw, 128)))
-                return -1;
+                return ret;
             if ((ret = rwnx_send_rf_config_req(rwnx_hw, 16,    1, (u8_l *)wifi_txgain_table_24g_1_8800dcdw, 128)))
-                return -1;
+                return ret;
         }
         #else /* #ifdef CONFIG_EXT_FEM_8800DCDW */
         {
             ret = rwnx_send_rf_config_req(rwnx_hw, 0,    1, (u8_l *)wifi_txgain_table_24g_8800dcdw_femkct, 128);
             if (ret) {
-                return -1;
+                return ret;
             }
             ret = rwnx_send_rf_config_req(rwnx_hw, 16,    1, (u8_l *)wifi_txgain_table_24g_1_8800dcdw_femkct, 128);
             if (ret) {
-                return -1;
+                return ret;
             }
         }
         #endif
 
 		if ((ret = rwnx_send_rf_config_req(rwnx_hw, 0,	0, (u8_l *)wifi_rxgain_table_24g_20m_8800dcdw, 256)))
-			return -1;
+			return ret;
 
 		if ((ret = rwnx_send_rf_config_req(rwnx_hw, 32,  0, (u8_l *)wifi_rxgain_table_24g_40m_8800dcdw, 256)))
-			return -1;
+			return ret;
 
 		if ((ret = rwnx_send_rf_calib_req(rwnx_hw, cfm))) {
-			return -1;
+			return ret;
 		}
 	} else if (testmode == FW_RFTEST_MODE) {
         if (chip_sub_id >= 1) {
