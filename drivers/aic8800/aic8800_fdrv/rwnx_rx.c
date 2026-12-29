@@ -94,7 +94,7 @@ struct rwnx_vif *rwnx_rx_get_vif(struct rwnx_hw *rwnx_hw, int vif_idx)
 {
     struct rwnx_vif *rwnx_vif = NULL;
 
-    if (vif_idx < NX_VIRT_DEV_MAX) {
+    if (vif_idx >= 0 && vif_idx < NX_VIRT_DEV_MAX) {
         rwnx_vif = rwnx_hw->vif_table[vif_idx];
         if(!rwnx_vif){
             AICWFDBG(LOGERROR, "%s rwnx_hw->vif_table[%d] NULL\r\n", __func__, vif_idx);
@@ -459,7 +459,8 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
         } else {
             /* unicast pkt for STA inside the BSS, no need to forward to upper
                layer simply resend on wireless interface */
-            if (flags_dst_idx != RWNX_INVALID_STA)
+            if (flags_dst_idx != RWNX_INVALID_STA &&
+                rwnx_sta_idx_valid(rwnx_hw, flags_dst_idx))
             {
                 struct rwnx_sta *sta = &rwnx_hw->sta_table[flags_dst_idx];
                 if (sta->valid && (sta->vlan_idx == rwnx_vif->vif_index))
@@ -2493,13 +2494,18 @@ check_len_update:
                 goto end;
             }
 
-            if (hw_rxhdr->flags_sta_idx != RWNX_INVALID_STA) {
+            if (hw_rxhdr->flags_sta_idx != RWNX_INVALID_STA &&
+                rwnx_sta_idx_valid(rwnx_hw, hw_rxhdr->flags_sta_idx)) {
                 struct rwnx_sta *sta;
 
                 sta = &rwnx_hw->sta_table[hw_rxhdr->flags_sta_idx];
                 rwnx_rx_statistic(rwnx_hw, hw_rxhdr, sta);
 
                 if (sta->vlan_idx != rwnx_vif->vif_index) {
+                    if (!rwnx_vif_idx_valid(rwnx_hw, sta->vlan_idx)) {
+                        dev_kfree_skb(skb);
+                        goto end;
+                    }
                     rwnx_vif = rwnx_hw->vif_table[sta->vlan_idx];
                     if (!rwnx_vif) {
                         dev_kfree_skb(skb);
@@ -2548,8 +2554,10 @@ check_len_update:
 				struct sk_buff *rx_skb;
 
 #ifdef CONFIG_DYNAMIC_PERPWR
-				sta = &rwnx_hw->sta_table[hw_rxhdr->flags_sta_idx];
-				rssi_update_txpwrloss(sta, hw_rxhdr->hwvect.rx_vect1.rssi1);
+                if (rwnx_sta_idx_valid(rwnx_hw, hw_rxhdr->flags_sta_idx)) {
+				    sta = &rwnx_hw->sta_table[hw_rxhdr->flags_sta_idx];
+				    rssi_update_txpwrloss(sta, hw_rxhdr->hwvect.rx_vect1.rssi1);
+                }
 #endif
 				u8 flags_dst_idx = hw_rxhdr->flags_dst_idx;
 				u8 flags_need_reord = hw_rxhdr->flags_need_reord;
@@ -2584,7 +2592,8 @@ check_len_update:
 					} else {
 						/* unicast pkt for STA inside the BSS, no need to forward to upper
 						   layer simply resend on wireless interface */
-						if ((flags_dst_idx != RWNX_INVALID_STA) && !flags_is_amsdu) {
+						if ((flags_dst_idx != RWNX_INVALID_STA) && !flags_is_amsdu &&
+                            rwnx_sta_idx_valid(rwnx_hw, flags_dst_idx)) {
 							struct rwnx_sta *sta = &rwnx_hw->sta_table[flags_dst_idx];
 							if (sta->valid && (sta->vlan_idx == rwnx_vif->vif_index)) {
 								resend = true;

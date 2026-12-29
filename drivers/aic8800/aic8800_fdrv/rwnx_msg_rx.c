@@ -250,6 +250,9 @@ static inline int rwnx_rx_p2p_vif_ps_change_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (!rwnx_vif_idx_valid(rwnx_hw, vif_idx))
+        return 0;
+
 #ifdef CONFIG_RWNX_FULLMAC
     vif_entry = rwnx_hw->vif_table[vif_idx];
 
@@ -291,7 +294,7 @@ static inline int rwnx_rx_channel_survey_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    if (idx >  ARRAY_SIZE(rwnx_hw->survey))
+    if (idx < 0 || idx >= ARRAY_SIZE(rwnx_hw->survey))
         return 0;
 
     rwnx_survey = &rwnx_hw->survey[idx];
@@ -329,6 +332,9 @@ static inline int rwnx_rx_rssi_status_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (!rwnx_vif_idx_valid(rwnx_hw, vif_idx))
+        return 0;
+
 #ifdef CONFIG_RWNX_FULLMAC
     vif_entry = rwnx_hw->vif_table[vif_idx];
     if (vif_entry) {
@@ -353,6 +359,9 @@ static inline int rwnx_rx_pktloss_notify_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (!rwnx_vif_idx_valid(rwnx_hw, vif_idx))
+        return 0;
+
     vif_entry = rwnx_hw->vif_table[vif_idx];
     if (vif_entry) {
         cfg80211_cqm_pktloss_notify(vif_entry->ndev, (const u8 *)ind->mac_addr.array,
@@ -373,9 +382,10 @@ static inline int rwnx_radar_detect_ind(struct rwnx_hw *rwnx_hw,
     RWNX_DBG(RWNX_FN_ENTRY_STR);
     //printk("%s\n", __func__);
 
-    if(pulses->cnt == 0) {
-		AICWFDBG(LOGERROR, "cnt error\n");
-		return -1;
+    if (!pulses->cnt || pulses->cnt > ARRAY_SIZE(pulses->pulse) ||
+        pulses->idx >= ARRAY_SIZE(rwnx_hw->radar.pulses)) {
+        AICWFDBG(LOGERROR, "invalid radar pulse index/count\n");
+        return -1;
     }
 
 	if(rwnx_radar_detection_is_enable(&rwnx_hw->radar, pulses->idx)) {
@@ -405,6 +415,8 @@ static inline int rwnx_apm_staloss_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx))
+        return 0;
     memcpy(rwnx_hw->sta_mac_addr, ind->mac_addr, 6);
     rwnx_hw->apm_vif_idx = ind->vif_idx;
 
@@ -522,21 +534,21 @@ static inline int rwnx_rx_ps_change_ind(struct rwnx_hw *rwnx_hw,
                                         struct ipc_e2a_msg *msg)
 {
     struct mm_ps_change_ind *ind = (struct mm_ps_change_ind *)msg->param;
-    struct rwnx_sta *sta = &rwnx_hw->sta_table[ind->sta_idx];
+    struct rwnx_sta *sta;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#if 1//2022-01-15 add for rwnx_hw->vif_table[sta->vif_idx] if null when rwnx_close
-	if (!rwnx_hw->vif_table[sta->vif_idx]){
-        wiphy_err(rwnx_hw->wiphy, "rwnx_hw->vif_table[sta->vif_idx] is null\n");	
-		return 0;
-	}
-#endif
-
-    if (ind->sta_idx >= (NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX)) {
+    if (!rwnx_sta_idx_valid(rwnx_hw, ind->sta_idx)) {
         wiphy_err(rwnx_hw->wiphy, "Invalid sta index reported by fw %d\n",
                   ind->sta_idx);
         return 1;
+    }
+    sta = &rwnx_hw->sta_table[ind->sta_idx];
+    if (!rwnx_vif_idx_valid(rwnx_hw, sta->vif_idx) ||
+        !rwnx_hw->vif_table[sta->vif_idx]) {
+        wiphy_err(rwnx_hw->wiphy, "Invalid vif index reported by fw %d\n",
+                  sta->vif_idx);
+        return 0;
     }
 
     netdev_dbg(rwnx_hw->vif_table[sta->vif_idx]->ndev,
@@ -562,12 +574,20 @@ static inline int rwnx_rx_traffic_req_ind(struct rwnx_hw *rwnx_hw,
                                           struct ipc_e2a_msg *msg)
 {
     struct mm_traffic_req_ind *ind = (struct mm_traffic_req_ind *)msg->param;
-    struct rwnx_sta *sta = &rwnx_hw->sta_table[ind->sta_idx];
+    struct rwnx_sta *sta;
+    struct rwnx_vif *vif;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    netdev_dbg(rwnx_hw->vif_table[sta->vif_idx]->ndev,
-               "Sta %d, asked for %d pkt", sta->sta_idx, ind->pkt_cnt);
+    if (!rwnx_sta_idx_valid(rwnx_hw, ind->sta_idx))
+        return 0;
+    sta = &rwnx_hw->sta_table[ind->sta_idx];
+    if (!rwnx_vif_idx_valid(rwnx_hw, sta->vif_idx) ||
+        !rwnx_hw->vif_table[sta->vif_idx])
+        return 0;
+    vif = rwnx_hw->vif_table[sta->vif_idx];
+
+    netdev_dbg(vif->ndev, "Sta %d, asked for %d pkt", sta->sta_idx, ind->pkt_cnt);
 
     rwnx_ps_bh_traffic_req(rwnx_hw, sta, ind->pkt_cnt,
                            ind->uapsd ? UAPSD_ID : LEGACY_PS_ID);
@@ -829,10 +849,17 @@ static inline int rwnx_rx_me_tkip_mic_failure_ind(struct rwnx_hw *rwnx_hw,
                                                   struct ipc_e2a_msg *msg)
 {
     struct me_tkip_mic_failure_ind *ind = (struct me_tkip_mic_failure_ind *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
-    struct net_device *dev = rwnx_vif->ndev;
+    struct rwnx_vif *rwnx_vif;
+    struct net_device *dev;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
+
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx))
+        return 0;
+    rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    if (!rwnx_vif)
+        return 0;
+    dev = rwnx_vif->ndev;
 
     cfg80211_michael_mic_failure(dev, (u8 *)&ind->addr, (ind->ga?NL80211_KEYTYPE_GROUP:
                                  NL80211_KEYTYPE_PAIRWISE), ind->keyid,
@@ -849,6 +876,8 @@ static inline int rwnx_rx_me_tx_credits_update_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (!rwnx_sta_idx_valid(rwnx_hw, ind->sta_idx) || ind->tid >= TID_MAX)
+        return 0;
     rwnx_txq_credit_update(rwnx_hw, ind->sta_idx, ind->tid, ind->credits);
 
     return 0;
@@ -897,7 +926,7 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
                                          struct ipc_e2a_msg *msg)
 {
     struct sm_connect_ind *ind = (struct sm_connect_ind *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    struct rwnx_vif *rwnx_vif;
     struct net_device *dev = NULL;
     const u8 *req_ie, *rsp_ie;
     const u8 *extcap_ie;
@@ -908,13 +937,26 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
     //int retry_counter = 10;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
-	
+
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx)) {
+        AICWFDBG(LOGERROR, "%s invalid vif index %d\r\n", __func__, ind->vif_idx);
+        return 0;
+    }
+    rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
 	if(!rwnx_vif){
 		AICWFDBG(LOGERROR, "%s rwnx_vif is null \r\n", __func__);
 		return 0;
 	}
 	dev = rwnx_vif->ndev;
     wdev = dev->ieee80211_ptr;
+
+    if (ind->assoc_req_ie_len > SM_ASSOC_IE_LEN ||
+        ind->assoc_rsp_ie_len > SM_ASSOC_IE_LEN - ind->assoc_req_ie_len ||
+        msg->param_len < offsetof(struct sm_connect_ind, assoc_ie_buf) +
+                         ind->assoc_req_ie_len + ind->assoc_rsp_ie_len) {
+        AICWFDBG(LOGERROR, "%s invalid association IE lengths\r\n", __func__);
+        return 0;
+    }
 
     /* Retrieve IE addresses and lengths */
     req_ie = (const u8 *)ind->assoc_ie_buf;
@@ -929,10 +971,15 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
 	AICWFDBG(LOGINFO, "%s ind->status_code:%d \r\n", __func__, ind->status_code);
     if (ind->status_code == 0)
     {
-        struct rwnx_sta *sta = &rwnx_hw->sta_table[ind->ap_idx];
+        struct rwnx_sta *sta;
         u8 txq_status;
         struct cfg80211_chan_def chandef;
 
+        if (!rwnx_sta_idx_valid(rwnx_hw, ind->ap_idx)) {
+            AICWFDBG(LOGERROR, "%s invalid AP index %d\r\n", __func__, ind->ap_idx);
+            return 0;
+        }
+        sta = &rwnx_hw->sta_table[ind->ap_idx];
         sta->valid = true;
         sta->key.valid = false;
         sta->sta_idx = ind->ap_idx;
@@ -976,7 +1023,8 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
             rwnx_vif->tdls_chsw_prohibited = extcap->ext_capab[4] & WLAN_EXT_CAPA5_TDLS_CH_SW_PROHIBITED;
         }
 
-		if(atomic_read(&rwnx_hw->sta_flowctrl[sta->sta_idx].tx_pending_cnt) > 0) {
+        if (sta->sta_idx < ARRAY_SIZE(rwnx_hw->sta_flowctrl) &&
+            atomic_read(&rwnx_hw->sta_flowctrl[sta->sta_idx].tx_pending_cnt) > 0) {
 			AICWFDBG(LOGDEBUG, "sta idx %d fc error %d\n",  sta->sta_idx,  atomic_read(&rwnx_hw->sta_flowctrl[sta->sta_idx].tx_pending_cnt));
 		}
 
@@ -995,7 +1043,8 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
         // If there are 1 sta and 1 monitor interface active at the same time then
         // monitor interface channel context is always the same as the STA interface.
         // This doesn't work with 2 STA interfaces but we don't want to support it.
-        if (rwnx_hw->monitor_vif != RWNX_INVALID_VIF) {
+        if (rwnx_vif_idx_valid(rwnx_hw, rwnx_hw->monitor_vif) &&
+            rwnx_hw->vif_table[rwnx_hw->monitor_vif]) {
             struct rwnx_vif *rwnx_mon_vif = rwnx_hw->vif_table[rwnx_hw->monitor_vif];
             rwnx_chanctx_unlink(rwnx_mon_vif);
             rwnx_chanctx_link(rwnx_mon_vif, ind->ch_idx, NULL);
@@ -1136,7 +1185,7 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
                                             struct ipc_e2a_msg *msg)
 {
     struct sm_disconnect_ind *ind = (struct sm_disconnect_ind *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    struct rwnx_vif *rwnx_vif;
     struct net_device *dev;
 #ifdef AICWF_RX_REORDER
     struct reord_ctrl_info *reord_info, *tmp;
@@ -1146,18 +1195,22 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 
     //RWNX_DBG(RWNX_FN_ENTRY_STR);
     AICWFDBG(LOGINFO, "%s reason code:%d \r\n", __func__, ind->reason_code);
+
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx)) {
+        AICWFDBG(LOGERROR, "%s invalid vif index %d\r\n", __func__, ind->vif_idx);
+        return 0;
+    }
+    rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    if (!rwnx_vif || !rwnx_vif->sta.ap) {
+        AICWFDBG(LOGERROR, "%s rwnx_vif or sta.ap is null \r\n", __func__);
+        return 0;
+    }
 	if((int)atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_DISCONNECTED){
 		AICWFDBG(LOGINFO, "%s, is already disconnected, drop disconnect ind", __func__);
 		return 0;
 	}
 
     dhcped = 0;
-
-    if(!rwnx_vif){
-		AICWFDBG(LOGERROR, "%s rwnx_vif is null \r\n", __func__);
-		//atomic_set(&rwnx_vif->drv_conn_state, RWNX_DRV_STATUS_DISCONNECTED);
-        return 0;
-    }
     dev = rwnx_vif->ndev;
 	if (rwnx_vif->sta.is_roam == false) {
 		rwnx_cfg80211_unlink_bss(rwnx_hw, rwnx_vif);
@@ -1221,13 +1274,24 @@ static inline int rwnx_rx_sm_external_auth_required_ind(struct rwnx_hw *rwnx_hw,
 {
     struct sm_external_auth_required_ind *ind =
         (struct sm_external_auth_required_ind *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    struct rwnx_vif *rwnx_vif;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0) || defined(CONFIG_WPA3_FOR_OLD_KERNEL)
-    struct net_device *dev = rwnx_vif->ndev;
+    struct net_device *dev;
     struct cfg80211_external_auth_params params;
 	int ret = 0;
-	struct wireless_dev *wdev = dev->ieee80211_ptr;
+	struct wireless_dev *wdev;
 	int retry_counter = 10;
+#endif
+
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx))
+        return 0;
+    rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    if (!rwnx_vif)
+        return 0;
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0) || defined(CONFIG_WPA3_FOR_OLD_KERNEL)
+    dev = rwnx_vif->ndev;
+    wdev = dev->ieee80211_ptr;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -1250,7 +1314,7 @@ static inline int rwnx_rx_sm_external_auth_required_ind(struct rwnx_hw *rwnx_hw,
 	}
 	AICWFDBG(LOGINFO, "%s wdev->conn_owner_nlportid:%d \r\n", __func__, (int)wdev->conn_owner_nlportid);
 
-    if ((ind->vif_idx > NX_VIRT_DEV_MAX) || !rwnx_vif->up ||
+    if (!rwnx_vif->up ||
         (RWNX_VIF_TYPE(rwnx_vif) != NL80211_IFTYPE_STATION) ||
         (ret = cfg80211_external_auth_request(dev, &params, GFP_ATOMIC))) {
 		wiphy_err(rwnx_hw->wiphy, "Failed to start external auth on vif %d, rwnx_vif->up %d, iftype:%d, ret %d",
@@ -1274,9 +1338,13 @@ static inline int rwnx_rx_mesh_path_create_cfm(struct rwnx_hw *rwnx_hw,
                                                struct ipc_e2a_msg *msg)
 {
     struct mesh_path_create_cfm *cfm = (struct mesh_path_create_cfm *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[cfm->vif_idx];
+    struct rwnx_vif *rwnx_vif;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
+
+    if (!rwnx_vif_idx_valid(rwnx_hw, cfm->vif_idx))
+        return 0;
+    rwnx_vif = rwnx_hw->vif_table[cfm->vif_idx];
 
     /* Check we well have a Mesh Point Interface */
     if (rwnx_vif && (RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_MESH_POINT)) {
@@ -1291,15 +1359,19 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                                                struct ipc_e2a_msg *msg)
 {
     struct mesh_peer_update_ind *ind = (struct mesh_peer_update_ind *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
-    struct rwnx_sta *rwnx_sta = &rwnx_hw->sta_table[ind->sta_idx];
+    struct rwnx_vif *rwnx_vif;
+    struct rwnx_sta *rwnx_sta;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    if ((ind->vif_idx >= (NX_VIRT_DEV_MAX + NX_REMOTE_STA_MAX)) ||
-        (rwnx_vif && (RWNX_VIF_TYPE(rwnx_vif) != NL80211_IFTYPE_MESH_POINT)) ||
-        (ind->sta_idx >= NX_REMOTE_STA_MAX))
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx) ||
+        !rwnx_sta_idx_valid(rwnx_hw, ind->sta_idx) ||
+        ind->sta_idx >= NX_REMOTE_STA_MAX)
         return 1;
+    rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    rwnx_sta = &rwnx_hw->sta_table[ind->sta_idx];
+    if (!rwnx_vif || RWNX_VIF_TYPE(rwnx_vif) != NL80211_IFTYPE_MESH_POINT)
+        return 0;
 
     /* Check we well have a Mesh Point Interface */
     if (!rwnx_vif->user_mpm)
@@ -1376,14 +1448,15 @@ static inline int rwnx_rx_mesh_path_update_ind(struct rwnx_hw *rwnx_hw,
                                                struct ipc_e2a_msg *msg)
 {
     struct mesh_path_update_ind *ind = (struct mesh_path_update_ind *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    struct rwnx_vif *rwnx_vif;
     struct rwnx_mesh_path *mesh_path;
     bool found = false;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    if (ind->vif_idx >= (NX_VIRT_DEV_MAX + NX_REMOTE_STA_MAX))
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx))
         return 1;
+    rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
 
     if (!rwnx_vif || (RWNX_VIF_TYPE(rwnx_vif) != NL80211_IFTYPE_MESH_POINT))
         return 0;
@@ -1409,6 +1482,8 @@ static inline int rwnx_rx_mesh_path_update_ind(struct rwnx_hw *rwnx_hw,
         }
     }
     else {
+        if (!rwnx_sta_idx_valid(rwnx_hw, ind->nhop_sta_idx))
+            return 0;
         if (found) {
             // Update the Next Hop STA
             mesh_path->p_nhop_sta = &rwnx_hw->sta_table[ind->nhop_sta_idx];
@@ -1443,14 +1518,15 @@ static inline int rwnx_rx_mesh_proxy_update_ind(struct rwnx_hw *rwnx_hw,
                                                struct ipc_e2a_msg *msg)
 {
     struct mesh_proxy_update_ind *ind = (struct mesh_proxy_update_ind *)msg->param;
-    struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
+    struct rwnx_vif *rwnx_vif;
     struct rwnx_mesh_proxy *mesh_proxy;
     bool found = false;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    if (ind->vif_idx >= (NX_VIRT_DEV_MAX + NX_REMOTE_STA_MAX))
+    if (!rwnx_vif_idx_valid(rwnx_hw, ind->vif_idx))
         return 1;
+    rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
 
     if (!rwnx_vif || (RWNX_VIF_TYPE(rwnx_vif) != NL80211_IFTYPE_MESH_POINT))
         return 0;
@@ -1567,16 +1643,21 @@ static msg_cb_fct tdls_hdlrs[MSG_I(TDLS_MAX)] = {
     [MSG_I(TDLS_PEER_PS_IND)] = rwnx_rx_tdls_peer_ps_ind,
 };
 
-static msg_cb_fct *msg_hdlrs[] = {
-    [TASK_MM]    = mm_hdlrs,
-    [TASK_DBG]   = dbg_hdlrs,
+struct rwnx_msg_handler_table {
+    msg_cb_fct *handlers;
+    size_t count;
+};
+
+static const struct rwnx_msg_handler_table msg_hdlrs[] = {
+    [TASK_MM]    = { mm_hdlrs, ARRAY_SIZE(mm_hdlrs) },
+    [TASK_DBG]   = { dbg_hdlrs, ARRAY_SIZE(dbg_hdlrs) },
 #ifdef CONFIG_RWNX_FULLMAC
-    [TASK_TDLS]  = tdls_hdlrs,
-    [TASK_SCANU] = scan_hdlrs,
-    [TASK_ME]    = me_hdlrs,
-    [TASK_SM]    = sm_hdlrs,
-    [TASK_APM]   = apm_hdlrs,
-    [TASK_MESH]  = mesh_hdlrs,
+    [TASK_TDLS]  = { tdls_hdlrs, ARRAY_SIZE(tdls_hdlrs) },
+    [TASK_SCANU] = { scan_hdlrs, ARRAY_SIZE(scan_hdlrs) },
+    [TASK_ME]    = { me_hdlrs, ARRAY_SIZE(me_hdlrs) },
+    [TASK_SM]    = { sm_hdlrs, ARRAY_SIZE(sm_hdlrs) },
+    [TASK_APM]   = { apm_hdlrs, ARRAY_SIZE(apm_hdlrs) },
+    [TASK_MESH]  = { mesh_hdlrs, ARRAY_SIZE(mesh_hdlrs) },
 #endif /* CONFIG_RWNX_FULLMAC */
 };
 
@@ -1585,14 +1666,17 @@ static msg_cb_fct *msg_hdlrs[] = {
  */
 void rwnx_rx_handle_msg(struct rwnx_hw *rwnx_hw, struct ipc_e2a_msg *msg)
 {
-	//printk("%s(%d) MSG_T(msg->id):%d MSG_I(msg->id):%d cmd:%s\r\n", __func__, 
-	//	msg->id,
-	//	MSG_T(msg->id), 
-	//	MSG_I(msg->id),
-	//	rwnx_id2str[MSG_T(msg->id)][MSG_I(msg->id)]);
-	
+    u8 task = MSG_T(msg->id);
+    u16 index = MSG_I(msg->id);
+
+    if (task >= ARRAY_SIZE(msg_hdlrs) ||
+        !msg_hdlrs[task].handlers ||
+        index >= msg_hdlrs[task].count ||
+        !msg_hdlrs[task].handlers[index])
+        return;
+
     rwnx_hw->cmd_mgr->msgind(rwnx_hw->cmd_mgr, msg,
-                            msg_hdlrs[MSG_T(msg->id)][MSG_I(msg->id)]);
+                            msg_hdlrs[task].handlers[index]);
 }
 
 void rwnx_rx_handle_print(struct rwnx_hw *rwnx_hw, u8 *msg, u32 len)
