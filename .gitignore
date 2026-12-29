@@ -10,6 +10,7 @@ drivers/aic8800/build/
 *.ko
 *.mod
 *.mod.c
+*.mod.S
 *.mod.cmd
 .*.cmd
 .*.d
