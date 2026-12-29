@@ -1355,6 +1355,10 @@ int aicbt_patch_table_load(struct aic_usb_dev *usbdev, struct aicbt_patch_table 
 	for (p = head; p != NULL; p = p->next) {
 		data = p->data;
 		if(AICBT_PT_BTMODE == p->type){
+			if (p->len < 9) {
+				ret = -EINVAL;
+				goto free;
+			}
 			*(data + 1)  = aicbsp_info.hwinfo < 0;
 			*(data + 3) = aicbsp_info.hwinfo;
 			*(data + 5)  = aicbsp_info.cpmode;
@@ -1376,20 +1380,21 @@ int aicbt_patch_table_load(struct aic_usb_dev *usbdev, struct aicbt_patch_table 
 	}
 	if (p->type == 0x06) {
 		char *data_s = (char *)p->data;
-		AICWFDBG(LOGINFO, "patch version %s\n", data_s);
+		AICWFDBG(LOGINFO, "patch version %.*s\n", p->len * 8, data_s ? data_s : "");
 		continue;
 	}
 		for (i = 0; i < p->len; i++) {
 			ret = rwnx_send_dbg_mem_write_req(usbdev, *data, *(data + 1));
 			if (ret != 0)
-				return ret;
+				goto free;
 			data += 2;
 		}
 		if (p->type == AICBT_PT_PWRON)
 			udelay(500);
 	}
+free:
 	aicbt_patch_table_free(head);
-	return 0;
+	return ret;
 }
 
 int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t)
@@ -1397,8 +1402,15 @@ int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_
     uint8_t *patch_info_array = (uint8_t*)patch_info;
     int base_len = 0;
     int memcpy_len = 0;
+    int orig_len;
+
+    if (!patch_info || !head_t)
+        return -EINVAL;
     
     if (AICBT_PT_INF == head_t->type) {
+        orig_len = head_t->len;
+        if (!head_t->data || orig_len <= 0)
+            return -EINVAL;
         base_len = ((offsetof(struct aicbt_patch_info_t,  ext_patch_nb_addr) - offsetof(struct aicbt_patch_info_t,  adid_addrinf) )/sizeof(uint32_t))/2;
         AICWFDBG(LOGDEBUG, "%s head_t->len:%d base_len:%d \r\n", __func__, head_t->len, base_len);
 
@@ -1414,6 +1426,8 @@ int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_
 
         if (patch_info->info_len == 0)
             return 0;
+        if (memcpy_len > orig_len)
+            return -EINVAL;
        
         memcpy(((patch_info_array) + sizeof(patch_info->info_len)), 
             head_t->data, 
@@ -1424,6 +1438,9 @@ int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_
 
         if (patch_info->ext_patch_nb > 0){
             int index = 0;
+            if (memcpy_len > orig_len ||
+                patch_info->ext_patch_nb > orig_len - memcpy_len)
+                return -EINVAL;
             patch_info->ext_patch_param = (uint32_t *)(head_t->data + ((memcpy_len) * 2));
             
             for(index = 0; index < patch_info->ext_patch_nb; index++){
@@ -1522,7 +1539,7 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 	}
 
 	vfree(rawdata);
-	aicbt_patch_table_load(usbdev, head);
+	ret = aicbt_patch_table_load(usbdev, head);
 	AICWFDBG(LOGINFO, "fw_patch_table download complete\n\n");
 
 	return ret;
