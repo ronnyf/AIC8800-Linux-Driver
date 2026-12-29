@@ -7,9 +7,11 @@ file=$1
 
 # reord_flush_tid: whole function, no *_sync at all (del_timer only;
 # the handler/worker bail on !enable instead of being cancelled).
-flush=$(grep -n "^static int reord_flush_tid" "$file" | cut -d: -f1)
-test -n "$flush"
-if sed -n "${flush},/^}/p" "$file" | grep -qE "del_timer_sync|cancel_work_sync"; then
+# Pattern-range extraction, not line numbers: a forward declaration
+# above the definition must not make this pass vacuously.
+body=$(sed -n '/^static int reord_flush_tid(.*)$/,/^}/p' "$file")
+test -n "$body"
+if echo "$body" | grep -qE 'del_timer_sync|cancel_work_sync'; then
 	echo "reord_flush_tid: *_sync call present" >&2
 	exit 1
 fi

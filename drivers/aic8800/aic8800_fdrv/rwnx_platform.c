@@ -54,7 +54,6 @@ struct rwnx_plat *g_rwnx_plat = NULL;
 #define FW_PATH_MAX_LEN 200
 extern char aic_fw_path[FW_PATH_MAX_LEN];
 
-//Parser state
 userconfig_info_t userconfig_info = {
     .txpwr_lvl = {
         .enable           = 1,

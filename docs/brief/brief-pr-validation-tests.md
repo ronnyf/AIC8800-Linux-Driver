@@ -16,7 +16,7 @@ Premises corrected against today's code (base `2078cf8`):
 
 ## Goal
 - [x] `ctest` runs a test target covering the #136 userconfig parser bounds (over-long command/value truncated, NUL preserved) — check: `ctest --test-dir tests/build -R <target> --output-on-failure`; expected to fail: no such target exists
-- [x] `ctest` runs a test covering the #135 keep-alive duplicate-attribute and channel-index fixes — check: `ctest --test-dir tests/build -R <target>`; expected to fail: no such target exists
+- [x] `ctest` runs a test covering the #135 keep-alive duplicate-attribute fixes — check: `ctest --test-dir tests/build -R <target>`; expected to fail: no such target exists
 - [x] `ctest` runs a test covering the #134 private-command validation fixes — check: `ctest --test-dir tests/build -R <target>`; expected to fail: no such target exists
 - [x] `ctest` runs a test covering the #132 RX-pool fix — check: `ctest --test-dir tests/build -R <target>`; expected to fail: no such target exists
 - [x] `ctest` runs tests covering the #137, #138, #139 and #140 fixes — check: `ctest --test-dir tests/build` on `test/pr-validation`
@@ -29,9 +29,9 @@ Premises corrected against today's code (base `2078cf8`):
 - #135 done (`c040b49`) — `ctest` 4/4 on main.
 - #134 done (`4ab0fa4`) — `ctest` 5/5 on main (efuse usrdata parser + `command_strtoul` only; other #134 fixes are `argc` guards and the `kzalloc` one-liner, not extracted).
 - #132 done (`a7bb33d`) — `ctest` 6/6 on main; pool take/return tested, the `mdelay` removal itself is a deletion with no logic to test.
-- #137 done (`0968561`, local branch only) — `ctest` 2/2; bcmc/txpower extracted, staloss lock ordering structural.
-- #138 done (`93d09ee`, local branch only) — `ctest` 1/1; three bound predicates extracted.
-- #139 done (`9ad871d`, local branch only, rebased on 138) — `ctest` 2/2; monitor predicate extracted, flush/deinit/purge structural.
+- #137 done (`0968561`, local branch only) — `ctest` 2/2; bcmc extracted, staloss lock ordering structural.
+- #138 done (`93d09ee`, local branch only) — `ctest` 1/1; amsdu + scan bound predicates extracted; beacon check inlined.
+- #139 done (`9ad871d`, local branch only, rebased on 138) — `ctest` 2/2; monitor check inlined, flush/deinit/purge structural.
 - Review, round 1: 0 dispatches (main-loop direct review of `2078cf8..HEAD` + branch diffs) — 1 confirmed finding fixed (138 `remaining < 14` underflow guard, `93d09ee`; 139 rebased and re-verified). No other actionable findings.
 - #140 done (`f249748`, local branch only) — `ctest` 2/2; DOWN-branch sleep structural (no pure logic).
 - Divergences: structural `rg`-style checks (via shell scripts in ctest) stand in for behavioural tests where the fix is lock/kthread ordering (139 flush/deinit, 137 staloss, 140 DOWN sleep). Branch work is committed locally, not pushed (`implement` §4). Branch test skeletons duplicate main's `tests/` infra and will need reconciliation at merge.

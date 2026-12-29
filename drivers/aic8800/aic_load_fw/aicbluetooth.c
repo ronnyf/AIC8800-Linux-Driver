@@ -15,7 +15,6 @@
 #include <linux/firmware.h>
 #endif
 
-//Parser state
 extern int flash_erase_len;
 int flash_write_size = 0;
 u32 flash_write_bin_crc = 0;
