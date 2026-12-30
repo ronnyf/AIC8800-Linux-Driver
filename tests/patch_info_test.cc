@@ -25,6 +25,13 @@ TEST(PatchInfo, ExtPatchNbBound) {
 	EXPECT_EQ(-EINVAL, unpack(6));
 }
 
+TEST(PatchInfo, BtmModeLengthBound) {
+	EXPECT_EQ(-EINVAL, aicbt_patch_btm_mode_len_valid(0));
+	EXPECT_EQ(-EINVAL, aicbt_patch_btm_mode_len_valid(1));
+	EXPECT_EQ(-EINVAL, aicbt_patch_btm_mode_len_valid(8));
+	EXPECT_EQ(0, aicbt_patch_btm_mode_len_valid(9));
+}
+
 TEST(PatchInfo, RejectsEmpty) {
 	struct aicbt_patch_table t = {};
 	struct aicbt_patch_info_t info = {};

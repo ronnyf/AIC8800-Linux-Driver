@@ -38,6 +38,7 @@ struct aicbt_patch_info_t {
 
 };
 
+int aicbt_patch_btm_mode_len_valid(uint32_t len);
 int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t);
 
 #endif /* _AIC_PATCH_INFO_H_ */

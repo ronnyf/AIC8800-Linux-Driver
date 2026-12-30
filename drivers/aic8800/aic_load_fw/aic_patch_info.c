@@ -5,6 +5,13 @@
 #include "aicwf_debug.h"
 #include "aic_patch_info.h"
 
+int aicbt_patch_btm_mode_len_valid(uint32_t len)
+{
+    if (len < 9)
+        return -EINVAL;
+    return 0;
+}
+
 int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t)
 {
     uint8_t *patch_info_array = (uint8_t*)patch_info;

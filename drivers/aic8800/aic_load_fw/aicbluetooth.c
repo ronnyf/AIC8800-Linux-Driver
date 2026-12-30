@@ -1355,10 +1355,9 @@ int aicbt_patch_table_load(struct aic_usb_dev *usbdev, struct aicbt_patch_table 
 	for (p = head; p != NULL; p = p->next) {
 		data = p->data;
 		if(AICBT_PT_BTMODE == p->type){
-			if (p->len < 9) {
-				ret = -EINVAL;
+			ret = aicbt_patch_btm_mode_len_valid(p->len);
+			if (ret)
 				goto free;
-			}
 			*(data + 1)  = aicbsp_info.hwinfo < 0;
 			*(data + 3) = aicbsp_info.hwinfo;
 			*(data + 5)  = aicbsp_info.cpmode;
