@@ -1322,98 +1322,66 @@ void aicbt_parse_config(struct aic_usb_dev *usbdev, const char *filename)
 }
 #endif
 
-int aicbt_patch_table_load(struct aic_usb_dev *usbdev, struct aicbt_patch_table *_head)
+static int aicbt_write_cb(void *ctx, uint32_t addr, uint32_t data)
 {
-	struct aicbt_patch_table *head, *p;
-	int ret = 0, i;
-	uint32_t *data = NULL;
-
-	head = _head;
-
-	for (p = head; p != NULL; p = p->next) {
-		data = p->data;
-		if(AICBT_PT_BTMODE == p->type){
-			*(data + 1)  = aicbsp_info.hwinfo < 0;
-			*(data + 3) = aicbsp_info.hwinfo;
-			*(data + 5)  = aicbsp_info.cpmode;
-
-			*(data + 7) = aicbt_info[usbdev->chipid].btmode;
-			*(data + 9) = aicbt_info[usbdev->chipid].btport;
-			*(data + 11) = aicbt_info[usbdev->chipid].uart_baud;
-			*(data + 13) = aicbt_info[usbdev->chipid].uart_flowctrl;
-			*(data + 15) = aicbt_info[usbdev->chipid].lpm_enable;
-		*(data + 17) = aicbt_info[usbdev->chipid].txpwr_lvl;
-
-		AICWFDBG(LOGINFO, "%s bt btmode[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].btmode);
-		AICWFDBG(LOGINFO, "%s bt btport[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].btport);
-		AICWFDBG(LOGINFO, "%s bt uart_baud[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].uart_baud);
-		AICWFDBG(LOGINFO, "%s bt uart_flowctrl[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].uart_flowctrl);
-		AICWFDBG(LOGINFO, "%s bt lpm_enable[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].lpm_enable);
-		AICWFDBG(LOGINFO, "%s bt tx_pwr[%d]:%4X\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].txpwr_lvl);
-
-	}
-	if (p->type == 0x06) {
-		char *data_s = (char *)p->data;
-		AICWFDBG(LOGINFO, "patch version %s\n", data_s);
-		continue;
-	}
-		for (i = 0; i < p->len; i++) {
-			ret = rwnx_send_dbg_mem_write_req(usbdev, *data, *(data + 1));
-			if (ret != 0)
-				return ret;
-			data += 2;
-		}
-		if (p->type == AICBT_PT_PWRON)
-			udelay(500);
-	}
-	aicbt_patch_table_free(head);
-	return 0;
+	return rwnx_send_dbg_mem_write_req(ctx, addr, data);
 }
 
-int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t)
+static void aicbt_free_cb(void *ctx, struct aicbt_patch_table *head)
 {
-    uint8_t *patch_info_array = (uint8_t*)patch_info;
-    int base_len = 0;
-    int memcpy_len = 0;
-    
-    if (AICBT_PT_INF == head_t->type) {
-        base_len = ((offsetof(struct aicbt_patch_info_t,  ext_patch_nb_addr) - offsetof(struct aicbt_patch_info_t,  adid_addrinf) )/sizeof(uint32_t))/2;
-        AICWFDBG(LOGDEBUG, "%s head_t->len:%d base_len:%d \r\n", __func__, head_t->len, base_len);
+	(void)ctx;
+	aicbt_patch_table_free(head);
+}
 
-        if (head_t->len > base_len){
-            patch_info->info_len = base_len;
-            memcpy_len = patch_info->info_len + 1;//include ext patch nb     
-        } else{
-            patch_info->info_len = head_t->len;
-            memcpy_len = patch_info->info_len;
-        }
-	head_t->len = patch_info->info_len;
-        AICWFDBG(LOGDEBUG, "%s memcpy_len:%d \r\n", __func__, memcpy_len);   
+static void aicbt_btmode_cb(void *ctx, struct aicbt_patch_table *p)
+{
+	struct aic_usb_dev *usbdev = ctx;
+	uint32_t *data = p->data;
 
-        if (patch_info->info_len == 0)
-            return 0;
-       
-        memcpy(((patch_info_array) + sizeof(patch_info->info_len)), 
-            head_t->data, 
-            memcpy_len * sizeof(uint32_t) * 2);
-        AICWFDBG(LOGDEBUG, "%s adid_addrinf:%x addr_adid:%x \r\n", __func__, 
-            ((struct aicbt_patch_info_t *)patch_info_array)->adid_addrinf,
-            ((struct aicbt_patch_info_t *)patch_info_array)->addr_adid);
+	*(data + 1)  = aicbsp_info.hwinfo < 0;
+	*(data + 3) = aicbsp_info.hwinfo;
+	*(data + 5)  = aicbsp_info.cpmode;
 
-        if (patch_info->ext_patch_nb > 0){
-            int index = 0;
-            patch_info->ext_patch_param = (uint32_t *)(head_t->data + ((memcpy_len) * 2));
-            
-            for(index = 0; index < patch_info->ext_patch_nb; index++){
-                AICWFDBG(LOGDEBUG, "%s id:%x addr:%x \r\n", __func__, 
-                    *(patch_info->ext_patch_param + (index * 2)),
-                    *(patch_info->ext_patch_param + (index * 2) + 1));
-            }
-        }
+	*(data + 7) = aicbt_info[usbdev->chipid].btmode;
+	*(data + 9) = aicbt_info[usbdev->chipid].btport;
+	*(data + 11) = aicbt_info[usbdev->chipid].uart_baud;
+	*(data + 13) = aicbt_info[usbdev->chipid].uart_flowctrl;
+	*(data + 15) = aicbt_info[usbdev->chipid].lpm_enable;
+	*(data + 17) = aicbt_info[usbdev->chipid].txpwr_lvl;
 
-    }
-    return 0;
+	AICWFDBG(LOGINFO, "%s bt btmode[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].btmode);
+	AICWFDBG(LOGINFO, "%s bt btport[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].btport);
+	AICWFDBG(LOGINFO, "%s bt uart_baud[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].uart_baud);
+	AICWFDBG(LOGINFO, "%s bt uart_flowctrl[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].uart_flowctrl);
+	AICWFDBG(LOGINFO, "%s bt lpm_enable[%d]:%d\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].lpm_enable);
+	AICWFDBG(LOGINFO, "%s bt tx_pwr[%d]:%4X\r\n", __func__, usbdev->chipid, aicbt_info[usbdev->chipid].txpwr_lvl);
+}
 
+static void aicbt_version_cb(void *ctx, struct aicbt_patch_table *p)
+{
+	char *data_s = (char *)p->data;
+	(void)ctx;
+	AICWFDBG(LOGINFO, "patch version %.*s\n", p->len * 8, data_s ? data_s : "");
+}
+
+static void aicbt_poweroff_cb(void *ctx)
+{
+	(void)ctx;
+	udelay(500);
+}
+
+int aicbt_patch_table_load(struct aic_usb_dev *usbdev, struct aicbt_patch_table *_head)
+{
+	struct aicbt_patch_load_ops ops = {
+		.ctx = usbdev,
+		.write = aicbt_write_cb,
+		.free = aicbt_free_cb,
+		.btmode = aicbt_btmode_cb,
+		.version = aicbt_version_cb,
+		.poweroff = aicbt_poweroff_cb,
+	};
+
+	return aicbt_patch_table_load_entries(_head, &ops);
 }
 
 int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char *filename){
@@ -1500,8 +1468,9 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 	}
 
 	vfree(rawdata);
-	aicbt_patch_table_load(usbdev, head);
-	AICWFDBG(LOGINFO, "fw_patch_table download complete\n\n");
+	ret = aicbt_patch_table_load(usbdev, head);
+	if (!ret)
+		AICWFDBG(LOGINFO, "fw_patch_table download complete\n\n");
 
 	return ret;
 err:

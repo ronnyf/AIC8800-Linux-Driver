@@ -3,6 +3,7 @@
 #include "reg_access.h"
 #include "rwnx_platform.h"
 #include "aicwf_compat_8800dc.h"
+#include "aic_dc_patch.h"
 
 #define RWNX_MAC_FW_RF_BASE_NAME_8800DC   "lmacfw_rf_8800dc.bin"
 
@@ -2568,63 +2569,60 @@ rf_misc_ram_lite_t dpd_res;
 rf_misc_ram_lite_t loft_res_local;
 #endif
 
+static int aic_dc_block_write_cb(void *ctx, u32 addr, u32 len, u32 *dst)
+{
+    int ret = rwnx_send_dbg_mem_block_write_req(ctx, addr, len, dst);
+
+    if (ret)
+        AICWFDBG(LOGINFO, "write describe information fail \n");
+    else
+        AICWFDBG(LOGINFO, "%.124s", (char *)&dst[1]);
+    return ret;
+}
+
+static int aic_dc_write_cb(void *ctx, u32 addr, u32 data)
+{
+    int ret;
+
+    AICWFDBG(LOGERROR, "patch_tbl:  %x  %x\n", addr, data);
+    ret = rwnx_send_dbg_mem_write_req(ctx, addr, data);
+    if (ret)
+        AICWFDBG(LOGERROR, "bin upload fail: %x, err:%d\r\n", addr, ret);
+    return ret;
+}
+
+static void aic_dc_release_cb(void *ctx, u32 **dst)
+{
+    (void)ctx;
+    rwnx_release_firmware_common(dst);
+}
+
 int aicwf_patch_table_load(struct rwnx_hw *rwnx_hw, char *filename)
 {
-    int err = 0;
-    unsigned int i = 0, size;
-   	u32 *dst = NULL;
-	u8 *describle;
-	u32 fmacfw_patch_tbl_8800dc_u02_describe_size = 124;
-	u32 fmacfw_patch_tbl_8800dc_u02_describe_base;//read from patch_tbl
+    int size;
+    u32 *dst = NULL;
+    struct aic_dc_patch_ops ops = {
+        .ctx = rwnx_hw,
+        .block_write = aic_dc_block_write_cb,
+        .write = aic_dc_write_cb,
+        .release = aic_dc_release_cb,
+    };
 
-    /* Copy the file on the Embedded side */
     AICWFDBG(LOGINFO, "### Upload %s \n", filename);
 
     size = rwnx_request_firmware_common(rwnx_hw, &dst, filename);
     if (!dst) {
-       AICWFDBG(LOGERROR, "No such file or directory\n");
-       return -1;
+        AICWFDBG(LOGERROR, "No such file or directory\n");
+        return -1;
     }
-    if (size <= 0) {
-            AICWFDBG(LOGERROR, "wrong size of firmware file\n");
-            dst = NULL;
-            err = -1;
-    }
-
-	AICWFDBG(LOGINFO, "tbl size = %d \n",size);
-
-	fmacfw_patch_tbl_8800dc_u02_describe_base = dst[0];
-	AICWFDBG(LOGINFO, "FMACFW_PATCH_TBL_8800DC_U02_DESCRIBE_BASE = %x \n",fmacfw_patch_tbl_8800dc_u02_describe_base);
-
-	if (!err && (i < size)) {
-		err = rwnx_send_dbg_mem_block_write_req(rwnx_hw, fmacfw_patch_tbl_8800dc_u02_describe_base, fmacfw_patch_tbl_8800dc_u02_describe_size + 4, dst);
-		if(err){
-			AICWFDBG(LOGINFO, "write describe information fail \n");
-		}
-
-		describle = kzalloc(fmacfw_patch_tbl_8800dc_u02_describe_size, GFP_KERNEL);
-		memcpy(describle, &dst[1], fmacfw_patch_tbl_8800dc_u02_describe_size);
-		AICWFDBG(LOGINFO, "%s", describle);
-		kfree(describle);
-		describle = NULL;
-	}
-
-    if (!err && (i < size)) {
-        for (i =(128/4); i < (size/4); i +=2) {
-            AICWFDBG(LOGERROR, "patch_tbl:  %x  %x\n", dst[i], dst[i+1]);
-            err = rwnx_send_dbg_mem_write_req(rwnx_hw, dst[i], dst[i+1]);
-        }
-        if (err) {
-            AICWFDBG(LOGERROR, "bin upload fail: %x, err:%d\r\n", dst[i], err);
-        }
+    if (!aic_dc_patch_size_valid(size)) {
+        AICWFDBG(LOGERROR, "wrong size of firmware file\n");
+    } else {
+        AICWFDBG(LOGINFO, "tbl size = %d \n", size);
+        AICWFDBG(LOGINFO, "FMACFW_PATCH_TBL_8800DC_U02_DESCRIBE_BASE = %x \n", dst[0]);
     }
 
-    if (dst) {
-        rwnx_release_firmware_common(&dst);
-    }
-
-   return err;
-
+    return aic_dc_patch_load(dst, size, &ops);
 }
 
 #define PATCH_VARGRP_MAGIC_NUM          0x47564150
@@ -2678,6 +2676,9 @@ static int aicwf_patch_var_config_8800dc(struct rwnx_hw *rwnx_hw)
 extern int get_adap_test(void);
 //adap test
 
+// ronnyf/AIC8800-Linux-Driver#173
+// DC: propagate patch configuration errors during probe
+// Known: void return hides configuration failures from callers.
 void aicwf_patch_config_8800dc(struct rwnx_hw *rwnx_hw)
 {
     #ifdef CONFIG_ROM_PATCH_EN

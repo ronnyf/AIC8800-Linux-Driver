@@ -53,6 +53,27 @@ target_include_directories(priv_parse_test PRIVATE
 target_link_libraries(priv_parse_test PRIVATE GTest::gtest_main)
 add_test(NAME priv_parse_test COMMAND priv_parse_test)
 
+# Same configure_file trick as above (aicwf_debug.h shim).
+configure_file(${LOADFW_DIR}/aic_patch_info.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_patch_info.c COPYONLY)
+
+add_executable(patch_info_test patch_info_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aic_patch_info.c)
+target_include_directories(patch_info_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
+target_link_libraries(patch_info_test PRIVATE GTest::gtest_main)
+add_test(NAME patch_info_test COMMAND patch_info_test)
+
+add_executable(dc_patch_test dc_patch_test.cc)
+target_include_directories(dc_patch_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(dc_patch_test PRIVATE GTest::gtest_main)
+add_test(NAME dc_patch_test COMMAND dc_patch_test)
+
+add_test(NAME patch_table_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/patch_table_structural_check.sh
+		${DRIVER_DIR} ${LOADFW_DIR})
+
 add_executable(rxbuff_pool_test rxbuff_pool_test.cc
 	${LOADFW_DIR}/aic_rxbuff_pool.c)
 target_include_directories(rxbuff_pool_test PRIVATE
