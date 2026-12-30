@@ -70,6 +70,8 @@ static void cmd_mgr_unlink(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
                            struct rwnx_hw *rwnx_hw)
 {
     lockdep_assert_held(&cmd_mgr->lock);
+    if (list_empty(&cmd->list))
+        return;
     list_del(&cmd->list);
     cmd_mgr->queue_sz--;
     cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
@@ -518,7 +520,7 @@ static void cmd_mgr_drain(struct rwnx_cmd_mgr *cmd_mgr)
 
     spin_lock_bh(&cmd_mgr->lock);
     list_for_each_entry_safe(cur, nxt, &cmd_mgr->cmds, list) {
-        list_del(&cur->list);
+        list_del_init(&cur->list);
         //cmd_mgr->queue_sz--;
         if (!(cur->flags & RWNX_CMD_FLAG_NONBLOCK))
             complete(&cur->complete);
