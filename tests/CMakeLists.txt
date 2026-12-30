@@ -111,7 +111,19 @@ add_test(NAME reorder_structural_check
 add_test(NAME fw_open_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/fw_open_structural_check.sh
 		${CMAKE_CURRENT_SOURCE_DIR}/../drivers
-		${DRIVER_DIR}/rwnx_platform.h)
+		${DRIVER_DIR}/aicwf_fw_open.h)
+
+add_executable(fw_open_test fw_open_test.cc)
+target_include_directories(fw_open_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fw_open_test PRIVATE GTest::gtest_main)
+add_test(NAME fw_open_test COMMAND fw_open_test)
+
+add_executable(fw_open_fallback_test fw_open_fallback_test.cc)
+target_include_directories(fw_open_fallback_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fw_open_fallback_test PRIVATE GTest::gtest_main)
+add_test(NAME fw_open_fallback_test COMMAND fw_open_fallback_test)
 
 add_test(NAME bus_thread_sleep_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/bus_thread_sleep_check.sh

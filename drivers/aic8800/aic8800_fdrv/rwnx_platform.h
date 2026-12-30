@@ -13,16 +13,11 @@
 
 /* kernel.h not sprintf.h: sprintf.h absent on 6.0, kernel.h declares scnprintf there */
 #include <linux/kernel.h>
-#include <linux/fs.h>
-#include <linux/fs_struct.h>
+#include "aicwf_fw_open.h"
 #include <linux/pci.h>
 #include <linux/string.h>
 #include <linux/types.h>
 #include "lmac_msg.h"
-
-#ifndef scoped_with_init_fs
-#define scoped_with_init_fs() /* < 7.3 */
-#endif
 
 #define RWNX_CONFIG_FW_NAME             "rwnx_settings.ini"
 #define RWNX_PHY_CONFIG_TRD_NAME        "rwnx_trident.ini"

@@ -5,7 +5,7 @@
 # (sched/task.h everywhere; fs_struct.h only via rwnx_platform.h).
 set -eu
 drivers=$1; header=$2
-if grep -rn "aicwf_fw_open" "$drivers" --include='*.c' --include='*.h'; then
+if grep -rnE 'aicwf_fw_open[[:space:]]*\(' "$drivers" --include='*.c' --include='*.h'; then
 	echo "aicwf_fw_open still present" >&2; exit 1
 fi
 for f in $(grep -rlw filp_open "$drivers" --include='*.c'); do

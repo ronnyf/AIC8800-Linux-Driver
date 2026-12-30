@@ -1,7 +1,6 @@
 #include <linux/version.h>
 #include <linux/vmalloc.h>
-#include <linux/fs.h>
-#include <linux/fs_struct.h>
+#include "../aic8800_fdrv/aicwf_fw_open.h"
 #include "aicbluetooth_cmds.h"
 #include "aicwf_usb.h"
 #include "aic_txrxif.h"
@@ -9,10 +8,6 @@
 #include "aicbluetooth.h"
 #include "aicwf_debug.h"
 #include "aic_userconfig.h"
-
-#ifndef scoped_with_init_fs
-#define scoped_with_init_fs() /* < 7.3 */
-#endif
 
 #ifdef CONFIG_USE_FW_REQUEST
 #include <linux/firmware.h>
@@ -349,8 +344,7 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *dev
 
 
     /* open the firmware file */
-    scoped_with_init_fs()
-        fp = filp_open(path, O_RDONLY, 0);
+    fp = aic_fw_filp_open(path, O_RDONLY, 0);
     if(IS_ERR(fp) || (!fp)){
             AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
             if(IS_ERR(fp))
