@@ -4,7 +4,7 @@ set -eu
 d=$1; usb=$d/aicwf_usb.c; main=$d/rwnx_main.c
 
 fn() { # function file
-	awk -v f="$1" '$0 ~ "^(static )?[a-z].* " f "\\(" && !/;/ {p=1} p {print} p && /^}/ {exit}' "$2"
+	awk -v f="$1" '$0 ~ "^(static )?[a-z].* " f "\\(" && !/;/ {p=1} p {print} p && /^}/ {exit}' "$2" | sed -e 's://.*$::' -e 's:/\*.*\*/::g'
 }
 fail() { echo "$*" >&2; exit 1; }
 
@@ -26,5 +26,10 @@ fn rwnx_cfg80211_deinit "$main" | awk '/usbdev->rwnx_hw = NULL/ {n=1} /wiphy_fre
 
 fn aicwf_usb_probe "$usb" | awk '/if \(g_rwnx_plat\)/ {g=1} /return -EBUSY/ && g && !a {ok=1} /kzalloc/ {a=1} END {exit !(ok && a)}' \
 	|| fail "probe lacks g_rwnx_plat -EBUSY guard before alloc"
+
+for f in aicwf_usb_disconnect aicwf_usb_probe; do
+	fn $f "$usb" | awk '/aicwf_bus_deinit\(/ {b=1} b && /aicwf_usb_free_plat\(usb_dev\);/ {ok=1} END {exit !ok}' \
+		|| fail "$f: no aicwf_usb_free_plat after aicwf_bus_deinit"
+done
 
 echo "usb teardown check ok"
