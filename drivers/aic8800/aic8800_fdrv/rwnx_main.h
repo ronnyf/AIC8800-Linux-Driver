@@ -43,14 +43,6 @@ struct rwnx_sta *rwnx_retrieve_sta(struct rwnx_hw *rwnx_hw,
                                           __le16 fc, bool ap);
 
 
-#ifdef CONFIG_BAND_STEERING
-void aicwf_steering_work(struct work_struct *work);
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
-void aicwf_steering_timeout(ulong data);
-#else
-void aicwf_steering_timeout(struct timer_list *t);
-#endif
-#endif
 
 #ifdef CONFIG_DYNAMIC_PERPWR
 void rssi_update_txpwrloss(struct rwnx_sta *sta, s8_l rssi);

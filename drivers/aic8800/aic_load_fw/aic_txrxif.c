@@ -55,10 +55,6 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 
     init_completion(&bus_if->bustx_trgg);
     init_completion(&bus_if->busrx_trgg);
-#ifdef AICWF_SDIO_SUPPORT
-    bus_if->bustx_thread = kthread_run(sdio_bustx_thread, (void *)bus_if, "aicwf_bustx_thread");
-    bus_if->busrx_thread = kthread_run(sdio_busrx_thread, (void *)bus_if->bus_priv.sdio->rx_priv, "aicwf_busrx_thread");
-#endif
 #ifdef AICWF_USB_SUPPORT
     bus_if->bustx_thread = kthread_run(usb_bustx_thread, (void *)bus_if, "aicwf_bustx_thread");
     bus_if->busrx_thread = kthread_run(usb_busrx_thread, (void *)bus_if->bus_priv.usb->rx_priv, "aicwf_busrx_thread");

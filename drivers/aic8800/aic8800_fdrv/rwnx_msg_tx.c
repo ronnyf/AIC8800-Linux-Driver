@@ -14,9 +14,6 @@
 #include "rwnx_msg_tx.h"
 #include "rwnx_mod_params.h"
 #include "reg_access.h"
-#ifdef CONFIG_RWNX_BFMER
-#include "rwnx_bfmer.h"
-#endif //(CONFIG_RWNX_BFMER)
 #include "rwnx_compat.h"
 #include "rwnx_cmds.h"
 #include "rwnx_platform.h"
@@ -403,13 +400,6 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
         return 0;
     }
 #endif
-#ifdef AICWF_SDIO_SUPPORT
-    if(rwnx_hw->sdiodev->bus_if->state == BUS_DOWN_ST) {
-        rwnx_msg_free(rwnx_hw, msg_params);
-        sdio_err("bus is down\n");
-        return 0;
-    }
-#endif
 
     msg = container_of((void *)msg_params, struct lmac_msg, param);
 
@@ -478,11 +468,7 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
         cmd->flags &= ~RWNX_CMD_FLAG_WAIT_ACK; // we don't need ack any more
         ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd);
     } else {
-#ifdef AICWF_SDIO_SUPPORT
-        aicwf_set_cmd_tx((void *)(rwnx_hw->sdiodev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-#else
         aicwf_set_cmd_tx((void *)(rwnx_hw->usbdev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-#endif
     }
 
     if(!reqcfm || ret)
@@ -4590,120 +4576,6 @@ int rwnx_send_tdls_cancel_chan_switch_req(struct rwnx_hw *rwnx_hw,
     return rwnx_send_msg(rwnx_hw, tdls_cancel_chan_switch_req, 1, TDLS_CANCEL_CHAN_SWITCH_CFM, cfm);
 }
 
-#ifdef CONFIG_RWNX_BFMER
-#ifdef CONFIG_RWNX_FULLMAC
-void rwnx_send_bfmer_enable(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta,
-                            const struct ieee80211_vht_cap *vht_cap)
-#endif /* CONFIG_RWNX_FULLMAC*/
-{
-    struct mm_bfmer_enable_req *bfmer_en_req;
-#ifdef CONFIG_RWNX_FULLMAC
-    __le32 vht_capability;
-    u8 rx_nss = 0;
-#endif /* CONFIG_RWNX_FULLMAC */
-
-    RWNX_DBG(RWNX_FN_ENTRY_STR);
-
-#ifdef CONFIG_RWNX_FULLMAC
-    if (!vht_cap) {
-#endif /* CONFIG_RWNX_FULLMAC */
-        goto end;
-    }
-
-#ifdef CONFIG_RWNX_FULLMAC
-    vht_capability = vht_cap->vht_cap_info;
-#endif /* CONFIG_RWNX_FULLMAC */
-
-    if (!(vht_capability & IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE)) {
-        goto end;
-    }
-
-#ifdef CONFIG_RWNX_FULLMAC
-    rx_nss = rwnx_bfmer_get_rx_nss(vht_cap);
-#endif /* CONFIG_RWNX_FULLMAC */
-
-    /* Allocate a structure that will contain the beamforming report */
-    if (rwnx_bfmer_report_add(rwnx_hw, rwnx_sta, RWNX_BFMER_REPORT_SPACE_SIZE))
-    {
-        goto end;
-    }
-
-    /* Build the MM_BFMER_ENABLE_REQ message */
-    bfmer_en_req = rwnx_msg_zalloc(MM_BFMER_ENABLE_REQ, TASK_MM, DRV_TASK_ID,
-                                   sizeof(struct mm_bfmer_enable_req));
-
-    /* Check message allocation */
-    if (!bfmer_en_req) {
-        /* Free memory allocated for the report */
-        rwnx_bfmer_report_del(rwnx_hw, rwnx_sta);
-
-        /* Do not use beamforming */
-        goto end;
-    }
-
-    /* Provide DMA address to the MAC */
-    bfmer_en_req->host_bfr_addr = rwnx_sta->bfm_report->dma_addr;
-    bfmer_en_req->host_bfr_size = RWNX_BFMER_REPORT_SPACE_SIZE;
-    bfmer_en_req->sta_idx = rwnx_sta->sta_idx;
-#ifdef CONFIG_RWNX_FULLMAC
-    bfmer_en_req->aid = rwnx_sta->aid;
-    bfmer_en_req->rx_nss = rx_nss;
-#endif /* CONFIG_RWNX_FULLMAC */
-
-    if (vht_capability & IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE) {
-        bfmer_en_req->vht_mu_bfmee = true;
-    } else {
-        bfmer_en_req->vht_mu_bfmee = false;
-    }
-
-    /* Send the MM_BFMER_EN_REQ message to LMAC FW */
-    rwnx_send_msg(rwnx_hw, bfmer_en_req, 0, 0, NULL);
-
-end:
-    return;
-}
-
-#ifdef CONFIG_RWNX_MUMIMO_TX
-int rwnx_send_mu_group_update_req(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta)
-{
-    struct mm_mu_group_update_req *req;
-    int group_id, i = 0;
-    u64 map;
-
-    RWNX_DBG(RWNX_FN_ENTRY_STR);
-
-    /* Build the MM_MU_GROUP_UPDATE_REQ message */
-    req = rwnx_msg_zalloc(MM_MU_GROUP_UPDATE_REQ, TASK_MM, DRV_TASK_ID,
-                          sizeof(struct mm_mu_group_update_req) +
-                          rwnx_sta->group_info.cnt * sizeof(req->groups[0]));
-
-    /* Check message allocation */
-    if (!req)
-        return -ENOMEM;
-
-    /* Go through the groups the STA belongs to */
-    group_sta_for_each(rwnx_sta, group_id, map) {
-        int user_pos = rwnx_mu_group_sta_get_pos(rwnx_hw, rwnx_sta, group_id);
-
-        if (WARN((i >= rwnx_sta->group_info.cnt),
-                 "STA%d: Too much group (%d)\n",
-                 rwnx_sta->sta_idx, i + 1))
-            break;
-
-        req->groups[i].group_id = group_id;
-        req->groups[i].user_pos = user_pos;
-
-        i++;
-    }
-
-    req->group_cnt = rwnx_sta->group_info.cnt;
-    req->sta_idx = rwnx_sta->sta_idx;
-
-    /* Send the MM_MU_GROUP_UPDATE_REQ message to LMAC FW */
-    return rwnx_send_msg(rwnx_hw, req, 1, MM_MU_GROUP_UPDATE_CFM, NULL);
-}
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-#endif /* CONFIG_RWNX_BFMER */
 
 /**********************************************************************
  *    Debug Messages

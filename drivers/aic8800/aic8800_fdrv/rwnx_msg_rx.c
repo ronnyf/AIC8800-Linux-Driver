@@ -15,11 +15,7 @@
 #include "rwnx_rx_bounds.h"
 #include "rwnx_prof.h"
 #include "rwnx_tx.h"
-#ifdef CONFIG_RWNX_BFMER
-#include "rwnx_bfmer.h"
-#endif //(CONFIG_RWNX_BFMER)
 #ifdef CONFIG_RWNX_FULLMAC
-#include "rwnx_debugfs.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_tdls.h"
 #endif /* CONFIG_RWNX_FULLMAC */
@@ -972,10 +968,6 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
         memcpy(sta->ac_param, ind->ac_param, sizeof(sta->ac_param));
         rwnx_txq_sta_init(rwnx_hw, sta, txq_status);
         rwnx_txq_tdls_vif_init(rwnx_vif);
-#ifdef CONFIG_DEBUG_FS
-        rwnx_dbgfs_register_rc_stat(rwnx_hw, sta);
-#endif
-        rwnx_mu_group_sta_init(sta, NULL);
         /* Look for TDLS Channel Switch Prohibited flag in the Extended Capability
          * Information Element*/
         extcap_ie = cfg80211_find_ie(WLAN_EID_EXT_CAPABILITY, rsp_ie, ind->assoc_rsp_ie_len);
@@ -998,31 +990,6 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
         if (rwnx_vif->wep_enabled)
             rwnx_vif->wep_auth_err = false;
 
-#ifdef CONFIG_RWNX_BFMER
-        /* If Beamformer feature is activated, check if features can be used
-         * with the new peer device
-         */
-        if (rwnx_hw->mod_params->bfmer) {
-            const u8 *vht_capa_ie;
-            const struct ieee80211_vht_cap *vht_cap;
-
-            do {
-                /* Look for VHT Capability Information Element */
-                vht_capa_ie = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, rsp_ie,
-                                               ind->assoc_rsp_ie_len);
-
-                /* Stop here if peer device does not support VHT */
-                if (!vht_capa_ie) {
-                    break;
-                }
-
-                vht_cap = (const struct ieee80211_vht_cap *)(vht_capa_ie + 2);
-
-                /* Send MM_BFMER_ENABLE_REQ message if needed */
-                rwnx_send_bfmer_enable(rwnx_hw, sta, vht_cap);
-            } while (0);
-        }
-#endif //(CONFIG_RWNX_BFMER)
 
 #ifdef CONFIG_RWNX_MON_DATA
         // If there are 1 sta and 1 monitor interface active at the same time then
@@ -1198,15 +1165,7 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 		AICWFDBG(LOGINFO, "%s roaming no rwnx_cfg80211_unlink_bss \r\n", __func__);
 	}
 
-#ifdef CONFIG_DEBUG_FS
-	rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_vif->sta.ap);
-#endif
 
-#ifdef CONFIG_BR_SUPPORT
-	struct rwnx_vif *vif = netdev_priv(dev);
-        /* clear bridge database */
-        nat25_db_cleanup(rwnx_vif);
-#endif /* CONFIG_BR_SUPPORT */
 
     if(rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
         rwnx_hw->is_p2p_connected = 0;
@@ -1220,17 +1179,9 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
         netif_carrier_off(dev);
     }
 
-#ifdef CONFIG_RWNX_BFMER
-    /* Disable Beamformer if supported */
-    rwnx_bfmer_report_del(rwnx_hw, rwnx_vif->sta.ap);
-#endif //(CONFIG_RWNX_BFMER)
 
 #ifdef AICWF_RX_REORDER
-#ifdef AICWF_SDIO_SUPPORT
-    rx_priv = rwnx_hw->sdiodev->rx_priv;
-#else
     rx_priv = rwnx_hw->usbdev->rx_priv;
-#endif
     if((rwnx_vif->wdev.iftype == NL80211_IFTYPE_STATION) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)) {
         macaddr = (u8*)rwnx_vif->ndev->dev_addr;
 		AICWFDBG(LOGINFO, "deinit:macaddr:%x,%x,%x,%x,%x,%x\r\n", macaddr[0],macaddr[1],macaddr[2], \
@@ -1251,9 +1202,6 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 
     rwnx_txq_sta_deinit(rwnx_hw, rwnx_vif->sta.ap);
     rwnx_txq_tdls_vif_deinit(rwnx_vif);
-    #if 0
-    rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_vif->sta.ap);
-    #endif
     rwnx_vif->sta.ap->valid = false;
     rwnx_vif->sta.ap = NULL;
     rwnx_external_auth_disable(rwnx_vif);
@@ -1387,16 +1335,6 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                 }
 
                 rwnx_txq_sta_init(rwnx_hw, rwnx_sta, txq_status);
-#ifdef CONFIG_DEBUG_FS
-                rwnx_dbgfs_register_rc_stat(rwnx_hw, rwnx_sta);
-#endif
-#ifdef CONFIG_RWNX_BFMER
-                // TODO: update indication to contains vht capabilties
-                if (rwnx_hw->mod_params->bfmer)
-                    rwnx_send_bfmer_enable(rwnx_hw, rwnx_sta, NULL);
-
-                rwnx_mu_group_sta_init(rwnx_sta, NULL);
-#endif /* CONFIG_RWNX_BFMER */
 
             } else {
                 WARN_ON(0);
@@ -1410,9 +1348,6 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                 list_del_init(&rwnx_sta->list);
 
                 rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
-#ifdef CONFIG_DEBUG_FS
-                rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_sta);
-#endif
             } else {
                 WARN_ON(0);
             }
@@ -1428,9 +1363,6 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
             list_del_init(&rwnx_sta->list);
 
             rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
-#ifdef CONFIG_DEBUG_FS
-            rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_sta);
-#endif
         } else {
             WARN_ON(0);
         }
@@ -1675,31 +1607,5 @@ void rwnx_rx_handle_print(struct rwnx_hw *rwnx_hw, u8 *msg, u32 len)
 
     AICWFDBG(LOGINFO, "FWLOG: %s", msg);
 
-#ifdef CONFIG_RWNX_DEBUGFS
-    data_end = rwnx_hw->debugfs.fw_log.buf.dataend;
-
-    if (!rwnx_hw->debugfs.fw_log.buf.data)
-        return ;
-
-    //printk("end=%lx, len=%d\n", (unsigned long)rwnx_hw->debugfs.fw_log.buf.end, len);
-
-    spin_lock_bh(&rwnx_hw->debugfs.fw_log.lock);
-
-    if (rwnx_hw->debugfs.fw_log.buf.end + len > data_end) {
-        int rem = data_end - rwnx_hw->debugfs.fw_log.buf.end;
-        memcpy(rwnx_hw->debugfs.fw_log.buf.end, msg, rem);
-        memcpy(rwnx_hw->debugfs.fw_log.buf.data, &msg[rem], len - rem);
-        rwnx_hw->debugfs.fw_log.buf.end = rwnx_hw->debugfs.fw_log.buf.data + (len - rem);
-    } else {
-        memcpy(rwnx_hw->debugfs.fw_log.buf.end, msg, len);
-        rwnx_hw->debugfs.fw_log.buf.end += len;
-    }
-
-    rwnx_hw->debugfs.fw_log.buf.size += len;
-    if (rwnx_hw->debugfs.fw_log.buf.size > FW_LOG_SIZE)
-        rwnx_hw->debugfs.fw_log.buf.size = FW_LOG_SIZE;
-
-    spin_unlock_bh(&rwnx_hw->debugfs.fw_log.lock);
-#endif
 }
 

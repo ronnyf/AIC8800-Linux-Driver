@@ -22,34 +22,22 @@
 #include <linux/slab.h>
 
 #include "rwnx_mod_params.h"
-#include "rwnx_debugfs.h"
 #include "rwnx_tx.h"
 #include "rwnx_rx.h"
 #include "rwnx_radar.h"
 #include "rwnx_utils.h"
-#include "rwnx_mu_group.h"
 #include "rwnx_platform.h"
 #include "rwnx_cmds.h"
 #include "rwnx_compat.h"
 #ifdef CONFIG_FILTER_TCP_ACK
 #include "aicwf_tcp_ack.h"
 #endif
-#ifdef CONFIG_BAND_STEERING
-#include "aicwf_steering.h"
-#endif
 
-#ifdef AICWF_SDIO_SUPPORT
-#include "aicwf_sdio.h"
-#include "sdio_host.h"
-#endif
 
 #ifdef AICWF_USB_SUPPORT
 #include "usb_host.h"
 #endif
 
-#ifdef CONFIG_BR_SUPPORT
-#include "aic_br_ext.h"
-#endif /* CONFIG_BR_SUPPORT */
 
 #define WPI_HDR_LEN    18
 #define WPI_PN_LEN     16
@@ -206,37 +194,6 @@ enum nl80211_mesh_power_mode {
 };
 #endif
 
-#ifdef CONFIG_BAND_STEERING
-enum band_type {
-	BAND_ON_24G = 0,
-	BAND_ON_5G = 1,
-	BAND_ON_60G = 2,
-	BAND_ON_6G = 3,
-	BAND_MAX,
-};
-
-enum WIFI_FRAME_TYPE {
-	WIFI_MGT_TYPE  = (0),
-};
-
-enum WIFI_FRAME_SUBTYPE {
-	WIFI_ASSOCREQ       = (0 | WIFI_MGT_TYPE),
-	WIFI_PROBEREQ       = (BIT(6) | WIFI_MGT_TYPE),
-	WIFI_AUTH           = (BIT(7) | BIT(5) | BIT(4) | WIFI_MGT_TYPE),
-};
-
-struct tmp_feature_sta {
-	u8_l sta_idx;
-	u8_l supported_band;
-};
-
-#define MAX_PENDING_PROBES 3
-struct ap_probe_rsp {
-	u8_l da[6];
-	struct work_struct rsp_work;
-	bool in_use;
-};
-#endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 9, 0)
 #define NL80211_MESHCONF_POWER_MODE 26
@@ -447,12 +404,6 @@ struct rwnx_vif {
             bool create_path;            /* Indicate if we are waiting for a MESH_CREATE_PATH_CFM
                                             message */
             int generation;              /* Increased each time the list of Mesh Paths is updated */
-#ifdef CONFIG_BAND_STEERING
-			u8_l tmp_sta_idx;
-			enum band_type band;
-			u32_l freq;
-			bool start;
-#endif
             enum nl80211_mesh_power_mode mesh_pm; /* mesh power save mode currently set in firmware */
             enum nl80211_mesh_power_mode next_mesh_pm; /* mesh power save mode for next peer */
         } ap;
@@ -467,27 +418,6 @@ struct rwnx_vif {
 	u8_l is_p2p_vif;
 	struct apm_probe_sta sta_probe;
 
-    #ifdef CONFIG_BR_SUPPORT
-	spinlock_t			    br_ext_lock;
-	/* unsigned int			macclone_completed; */
-	struct nat25_network_db_entry	*nethash[NAT25_HASH_SIZE];
-	int				pppoe_connection_in_progress;
-	unsigned char			pppoe_addr[MACADDRLEN];
-	unsigned char			scdb_mac[MACADDRLEN];
-	unsigned char			scdb_ip[4];
-	struct nat25_network_db_entry	*scdb_entry;
-	unsigned char			br_mac[MACADDRLEN];
-	unsigned char			br_ip[4];
-
-	struct br_ext_info		ethBrExtInfo;
-    #endif /* CONFIG_BR_SUPPORT */
-#ifdef CONFIG_BAND_STEERING
-	struct workqueue_struct *rsp_wq;
-	struct timer_list steer_timer;
-	struct work_struct steer_work;
-	struct b_steer_priv bsteerpriv;
-	struct ap_probe_rsp pb_pool[MAX_PENDING_PROBES];
-#endif
 
 };
 
@@ -590,13 +520,6 @@ struct rwnx_sta {
     struct rwnx_key key;
     bool valid;             /* Flag indicating if the entry is valid */
     struct rwnx_sta_ps ps;  /* Information when STA is in PS (AP only) */
-#ifdef CONFIG_RWNX_BFMER
-    struct rwnx_bfmer_report *bfm_report;     /* Beamforming report to be used for
-                                                 VHT TX Beamforming */
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    struct rwnx_sta_group_info group_info; /* MU grouping information for the STA */
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-#endif /* CONFIG_RWNX_BFMER */
 
     bool ht;               /* Flag indicating if the station
                                supports HT */
@@ -611,11 +534,6 @@ struct rwnx_sta {
 	s8_l per_pwrloss;
 	struct work_struct per_pwr_work;
 	unsigned long last_jiffies;
-#endif
-#ifdef CONFIG_BAND_STEERING
-	u32_l link_time;
-	s8_l rssi;
-	u8_l support_band;
 #endif
 };
 
@@ -759,9 +677,6 @@ struct sta_tx_flowctrl {
 struct rwnx_hw {
     struct rwnx_mod_params *mod_params;
     struct device *dev;
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev;
 #endif
@@ -806,9 +721,6 @@ struct rwnx_hw {
 
     /* IPC */
     struct ipc_host_env_tag *ipc_env;
-#ifdef AICWF_SDIO_SUPPORT
-    struct sdio_host_env_tag sdio_env;
-#endif
 #ifdef AICWF_USB_SUPPORT
     struct usb_host_env_tag usb_env;
 #endif
@@ -825,7 +737,6 @@ struct rwnx_hw {
 
     struct kmem_cache      *sw_txhdr_cache;
 
-    struct rwnx_debugfs     debugfs;
     struct rwnx_stats       stats;
 
     struct rwnx_txq txq[NX_NB_TXQ];
@@ -841,9 +752,6 @@ struct rwnx_hw {
     /* extended capabilities supported */
     u8 ext_capa[8];
 
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    struct rwnx_mu_info mu;
-#endif
     u8 is_p2p_alive;
     u8 is_p2p_connected;
     struct timer_list p2p_alive_timer;
@@ -898,10 +806,6 @@ struct rwnx_hw {
 	s8 pwrloss_lvl;
 	u8 sta_rssi_idx;
 #endif
-#endif
-#ifdef CONFIG_BAND_STEERING
-	u8_l iface_idx;
-	struct tmp_feature_sta feature_table[NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX];
 #endif
 };
 

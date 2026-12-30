@@ -131,15 +131,6 @@ int rwnx_send_mesh_path_update_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif
 void rwnx_send_mesh_proxy_add_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif, u8 *ext_addr);
 #endif /* CONFIG_RWNX_FULLMAC */
 
-#ifdef CONFIG_RWNX_BFMER
-#ifdef CONFIG_RWNX_FULLMAC
-void rwnx_send_bfmer_enable(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta,
-                            const struct ieee80211_vht_cap *vht_cap);
-#endif /* CONFIG_RWNX_FULLMAC */
-#ifdef CONFIG_RWNX_MUMIMO_TX
-int rwnx_send_mu_group_update_req(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-#endif /* CONFIG_RWNX_BFMER */
 
 /* Debug messages */
 int rwnx_send_dbg_trigger_req(struct rwnx_hw *rwnx_hw, char *msg);

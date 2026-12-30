@@ -23,9 +23,6 @@
 #include "rwnx_msg_rx.h"
 #include "rwnx_rx.h"
 #include "aicwf_rx_prealloc.h"
-#ifdef AICWF_SDIO_SUPPORT
-#include "sdio_host.h"
-#endif
 
 #ifdef CONFIG_RX_TASKLET
 int aicwf_tasklet_rxframes(struct aicwf_rx_priv *rx_priv);
@@ -113,10 +110,6 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 	}
 #endif
 
-#ifdef AICWF_SDIO_SUPPORT
-    bus_if->bustx_thread = kthread_run(sdio_bustx_thread, (void *)bus_if, "aicwf_bustx_thread");
-    bus_if->busrx_thread = kthread_run(sdio_busrx_thread, (void *)bus_if->bus_priv.sdio->rx_priv, "aicwf_busrx_thread");
-#endif
 #ifdef AICWF_USB_SUPPORT
     bus_if->busrx_thread = kthread_run(usb_busrx_thread, (void *)bus_if->bus_priv.usb->rx_priv, "aicwf_busrx_thread");
     bus_if->bustx_thread = kthread_run(usb_bustx_thread, (void *)bus_if, "aicwf_bustx_thread");
@@ -199,9 +192,6 @@ void aicwf_bus_deinit(struct device *dev)
 #ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usb;
 #endif
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev;
-#endif
 
     if (!dev) {
         txrx_err("device not found\n");
@@ -223,13 +213,6 @@ void aicwf_bus_deinit(struct device *dev)
     	AICWFDBG(LOGINFO, "%s g_rwnx_plat->enabled is false\r\n", __func__);
 	}
 
-#endif
-#ifdef AICWF_SDIO_SUPPORT
-    sdiodev =bus_if->bus_priv.sdio;
-    if (sdiodev->rx_priv)
-        aicwf_rx_stop_threads(sdiodev->rx_priv);
-    if(g_rwnx_plat && g_rwnx_plat->enabled)
-        rwnx_platform_deinit(sdiodev->rwnx_hw);
 #endif
 
     if (bus_if->cmd_buf) {
@@ -268,10 +251,6 @@ void aicwf_bus_deinit(struct device *dev)
 
 void aicwf_frame_tx(void *dev, struct sk_buff *skb)
 {
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev = (struct aic_sdio_dev *)dev;
-    aicwf_bus_txdata(sdiodev->bus_if, skb);
-#else
     struct aic_usb_dev *usbdev = (struct aic_usb_dev *)dev;
 	struct rwnx_txhdr *txhdr = NULL;
 	unsigned long flags;
@@ -288,7 +267,6 @@ void aicwf_frame_tx(void *dev, struct sk_buff *skb)
         return;
     }
     aicwf_bus_txdata(usbdev->bus_if, skb);
-#endif
 }
 
 struct aicwf_tx_priv* aicwf_tx_init(void *arg)
@@ -299,11 +277,7 @@ struct aicwf_tx_priv* aicwf_tx_init(void *arg)
     if (!tx_priv)
         return NULL;
 
-#ifdef AICWF_SDIO_SUPPORT
-    tx_priv->sdiodev = (struct aic_sdio_dev *)arg;
-#else
     tx_priv->usbdev = (struct aic_usb_dev *)arg;
-#endif
 
     atomic_set(&tx_priv->aggr_count, 0);
     tx_priv->aggr_buf = dev_alloc_skb(MAX_AGGR_TXPKT_LEN);
@@ -468,86 +442,6 @@ int aicwf_tasklet_rxframes(struct aicwf_rx_priv *rx_priv)
 extern bool rx_urb_sched;
 int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
 {
-#ifdef AICWF_SDIO_SUPPORT
-    int ret = 0;
-    unsigned long flags = 0;
-    struct sk_buff *skb = NULL;
-    u16 pkt_len = 0;
-    struct sk_buff *skb_inblock = NULL;
-    u16 aggr_len = 0, adjust_len = 0;
-    u8 *data = NULL;
-    u8_l *msg = NULL;
-
-    while (1) {
-        spin_lock_irqsave(&rx_priv->rxqlock, flags);
-        if(aicwf_is_framequeue_empty(&rx_priv->rxq)) {
-            spin_unlock_irqrestore(&rx_priv->rxqlock,flags);
-            break;
-        }
-        skb = aicwf_frame_dequeue(&rx_priv->rxq);
-        spin_unlock_irqrestore(&rx_priv->rxqlock,flags);
-        if (skb == NULL) {
-            txrx_err("skb_error\r\n");
-            break;
-        }
-        while(aicwf_another_ptk(skb)) {
-            data = skb->data;
-            pkt_len = (*skb->data | (*(skb->data + 1) << 8));
-
-            if((skb->data[2] & SDIO_TYPE_CFG) != SDIO_TYPE_CFG) { // type : data
-                aggr_len = pkt_len + RX_HWHRD_LEN;
-
-                if (aggr_len & (RX_ALIGNMENT - 1))
-                    adjust_len = roundup(aggr_len, RX_ALIGNMENT);
-                else
-                    adjust_len = aggr_len;
-
-                skb_inblock = __dev_alloc_skb(aggr_len + CCMP_OR_WEP_INFO, GFP_KERNEL);
-                if(skb_inblock == NULL){
-                    txrx_err("no more space! skip\n");
-                    skb_pull(skb, adjust_len);
-                    continue;
-                }
-
-                skb_put(skb_inblock, aggr_len);
-                memcpy(skb_inblock->data, data, aggr_len);
-                rwnx_rxdataind_aicwf(rx_priv->sdiodev->rwnx_hw, skb_inblock, (void *)rx_priv);
-                skb_pull(skb, adjust_len);
-            }
-            else { //  type : config
-                aggr_len = pkt_len;
-
-                if (aggr_len & (RX_ALIGNMENT - 1))
-                    adjust_len = roundup(aggr_len, RX_ALIGNMENT);
-                else
-                    adjust_len = aggr_len;
-
-                msg = kmalloc(aggr_len+4, GFP_KERNEL);
-                if(msg == NULL){
-                    txrx_err("no more space for msg!\n");
-                    aicwf_dev_skb_free(skb);
-                    return -EBADE;
-                }
-
-                memcpy(msg, data, aggr_len + 4);
-                if((*(msg + 2) & 0x7f) == SDIO_TYPE_CFG_CMD_RSP)
-                    rwnx_rx_handle_msg(rx_priv->sdiodev->rwnx_hw, (struct ipc_e2a_msg *)(msg + 4));
-
-                if((*(msg + 2) & 0x7f) == SDIO_TYPE_CFG_DATA_CFM)
-                    aicwf_sdio_host_tx_cfm_handler(&(rx_priv->sdiodev->rwnx_hw->sdio_env), (u32 *)(msg + 4));
-                skb_pull(skb, adjust_len+4);
-                kfree(msg);
-            }
-        }
-
-        dev_kfree_skb(skb);
-        atomic_dec(&rx_priv->rx_cnt);
-    }
-
-    aicwf_sdio_pwr_stctl(rx_priv->sdiodev, SDIO_ACTIVE_ST);
-
-    return ret;
-#else //AICWF_USB_SUPPORT
     int ret = 0;
     unsigned long flags = 0;
 #ifndef CONFIG_PREALLOC_RX_SKB
@@ -876,7 +770,6 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
 #endif
 
     return ret;
-#endif //AICWF_SDIO_SUPPORT
 }
 
 
@@ -1006,11 +899,7 @@ struct aicwf_rx_priv *aicwf_rx_init(void *arg)
     if (!rx_priv)
         return NULL;
 
-#ifdef AICWF_SDIO_SUPPORT
-    rx_priv->sdiodev = (struct aic_sdio_dev *)arg;
-#else
     rx_priv->usbdev = (struct aic_usb_dev *)arg;
-#endif
 
 #ifdef CONFIG_PREALLOC_RX_SKB
 	aicwf_rxframe_queue_init_2(&rx_priv->rxq, MAX_RXQLEN);
@@ -1063,13 +952,6 @@ static void aicwf_recvframe_queue_deinit(struct list_head *q)
  * Safe to call twice */
 void aicwf_rx_stop_threads(struct aicwf_rx_priv* rx_priv)
 {
-#ifdef AICWF_SDIO_SUPPORT
-    if (rx_priv->sdiodev->bus_if->busrx_thread) {
-        complete_all(&rx_priv->sdiodev->bus_if->busrx_trgg);
-        kthread_stop(rx_priv->sdiodev->bus_if->busrx_thread);
-        rx_priv->sdiodev->bus_if->busrx_thread = NULL;
-    }
-#endif
 #ifdef AICWF_USB_SUPPORT
     if (rx_priv->usbdev->bus_if->busrx_thread) {
         complete_all(&rx_priv->usbdev->bus_if->busrx_trgg);

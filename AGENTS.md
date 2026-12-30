@@ -61,7 +61,7 @@ bool                                  // Linux kernel
 
 ## Module Config
 
-Key options: `CONFIG_AIC8800_WLAN_SUPPORT=m`, `CONFIG_USB_SUPPORT=y`, `CONFIG_SDIO_SUPPORT=n`, `CONFIG_RWNX_FULLMAC=y`, `CONFIG_RWNX_SDM=n`, `CONFIG_RWNX_TL4=n`, `CONFIG_DEBUG_FS=n`, `CONFIG_RWNX_DBG=n` (production-safe default)
+Key options: `CONFIG_AIC8800_WLAN_SUPPORT=m`, `CONFIG_USB_SUPPORT=y`, `CONFIG_RWNX_FULLMAC=y`, `CONFIG_RWNX_SDM=n`, `CONFIG_RWNX_TL4=n`, `CONFIG_RWNX_DBG=n` (production-safe default)
 
 ## File Organization
 
@@ -141,7 +141,6 @@ dmesg | tail -20
 ## Platform Notes
 
 **USB**: `CONFIG_USB_SUPPORT=y`, interfaces: `usb_host.c`, `aicwf_usb.c`  
-**SDIO**: `CONFIG_SDIO_SUPPORT=n`, interfaces: `sdio_host.c`, `aicwf_sdio.c`  
 **Firmware**: `/lib/firmware/aic8800D80/` (Linux) or `/vendor/etc/firmware` (Android), source files in `fw/aic8800D80/`
 
 ## DKMS & Packaging
