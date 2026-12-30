@@ -2667,6 +2667,9 @@ static int aicwf_patch_var_config_8800dc(struct rwnx_hw *rwnx_hw)
 extern int get_adap_test(void);
 //adap test
 
+// ronnyf/AIC8800-Linux-Driver#173
+// DC: propagate patch configuration errors during probe
+// Known: void return hides configuration failures from callers.
 void aicwf_patch_config_8800dc(struct rwnx_hw *rwnx_hw)
 {
     #ifdef CONFIG_ROM_PATCH_EN
