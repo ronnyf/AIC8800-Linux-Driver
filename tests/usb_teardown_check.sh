@@ -32,4 +32,11 @@ for f in aicwf_usb_disconnect aicwf_usb_probe; do
 		|| fail "$f: no aicwf_usb_free_plat after aicwf_bus_deinit"
 done
 
+fn aicwf_usb_exit "$usb" | awk '/mutex_lock\(&aicwf_usb_deinit_mutex\);/ {l=1} l && /rwnx_platform_deinit\(/ {p=1} p && /mutex_unlock\(&aicwf_usb_deinit_mutex\);/ {u=1} /usb_deregister\(/ {ok=u} END {exit !ok}' \
+	|| fail "exit: platform_deinit not under mutex, or unlock after usb_deregister"
+fn aicwf_usb_disconnect "$usb" | awk '/mutex_lock\(&aicwf_usb_deinit_mutex\);/ {l=1} l && /aicwf_bus_deinit\(/ {b=1} b && /mutex_unlock\(&aicwf_usb_deinit_mutex\);/ {ok=1} END {exit !ok}' \
+	|| fail "disconnect: bus_deinit not under mutex"
+fn aicwf_usb_tx_complete "$usb" | awk '/if \(!usb_dev->rwnx_hw\)/ {g=1} /return;/ && g {r=1} /usb_txc_sta_flowctrl\(/ {ok=r} END {exit !ok}' \
+	|| fail "tx_complete: no rwnx_hw NULL guard before flowctrl"
+
 echo "usb teardown check ok"
