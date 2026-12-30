@@ -24,6 +24,14 @@ echo "$body" | awk '
 	END { exit bad || loads != 4 }
 ' || fail 'patch-table load must clear head after consumption'
 
+echo "$body" | awk '
+	/testmode ?==|else|aicbt_patch_table_alloc\(/ { live = 1 }
+	/aicbt_patch_table_load\(usb_dev, head\)/ { live = 0 }
+	/^out:/ { exit }
+	live && /^[ \t]*return[ \t(;]/ { bad = 1 }
+	END { exit bad }
+' || fail 'early exit leaks patch table'
+
 for f in "$d80x2" "$d80"; do
 	grep -q 'aicbt_ble_wakeup_alloc_result(wakeup_param)' "$f" \
 		|| fail "$f: BLE allocation check is not using the helper"
