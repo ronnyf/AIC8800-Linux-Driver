@@ -889,29 +889,6 @@ static int rwnx_plat_bin_fw_upload_android(struct rwnx_hw *rwnx_hw, u32 fw_addr,
 
 
 
-#ifndef CONFIG_ROM_PATCH_EN
-/**
- * rwnx_plat_fmac_load() - Load FW code
- *
- * @rwnx_hw: Main driver data
- */
-#if 0
-static int rwnx_plat_fmac_load(struct rwnx_hw *rwnx_hw)
-{
-    int ret;
-
-    RWNX_DBG(RWNX_FN_ENTRY_STR);
-    #if defined(CONFIG_NANOPI_M4) || defined(CONFIG_PLATFORM_ALLWINNER)
-    ret = rwnx_plat_bin_fw_upload_android(rwnx_hw, RAM_FMAC_FW_ADDR, RWNX_MAC_FW_NAME2);
-    #else
-    ret = rwnx_plat_bin_fw_upload_2(rwnx_hw,
-                                  RAM_FMAC_FW_ADDR,
-                                  RWNX_MAC_FW_NAME2);
-    #endif
-    return ret;
-}
-#endif
-#endif /* !CONFIG_ROM_PATCH_EN */
 
 #if 0
 /**
@@ -2766,13 +2743,6 @@ int rwnx_platform_on(struct rwnx_hw *rwnx_hw, void *config)
         rwnx_term_restore_config(rwnx_plat, config);
 
     rwnx_ipc_start(rwnx_hw);
-    #else
-    #ifndef CONFIG_ROM_PATCH_EN
-    #ifdef CONFIG_DOWNLOAD_FW
-    if ((ret = rwnx_plat_fmac_load(rwnx_hw)))
-        return ret;
-    #endif /* !CONFIG_ROM_PATCH_EN */
-    #endif
     #endif
 
 #ifdef CONFIG_ROM_PATCH_EN
@@ -2905,8 +2875,5 @@ struct device *rwnx_platform_get_dev(struct rwnx_plat *rwnx_plat)
 }
 
 
-#ifndef CONFIG_RWNX_TL4
-MODULE_FIRMWARE(RWNX_MAC_FW_NAME2);
-#endif
 
 

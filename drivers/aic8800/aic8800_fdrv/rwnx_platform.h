@@ -22,16 +22,6 @@
 #define RWNX_CONFIG_FW_NAME             "rwnx_settings.ini"
 #define RWNX_PHY_CONFIG_TRD_NAME        "rwnx_trident.ini"
 #define RWNX_PHY_CONFIG_KARST_NAME      "rwnx_karst.ini"
-#ifdef CONFIG_RWNX_FULLMAC
-#define RWNX_MAC_FW_BASE_NAME           "fmacfw"
-#elif defined CONFIG_RWNX_FHOST
-#define RWNX_MAC_FW_BASE_NAME           "fhostfw"
-#endif /* CONFIG_RWNX_FULLMAC */
-
-#ifndef CONFIG_RWNX_TL4
-#define RWNX_MAC_FW_NAME2 RWNX_MAC_FW_BASE_NAME".bin"
-#endif
-
 #if (defined(CONFIG_DPD) && !defined(CONFIG_FORCE_DPD_CALIB))
 #define FW_DPDRESULT_NAME_8800DC        "aic_dpdresult_lite_8800dc.bin"
 #endif
