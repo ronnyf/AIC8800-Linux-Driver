@@ -82,6 +82,8 @@ echo "$scan_done" | grep -q 'scan_owner == AICWF_SCAN_REQUEST_CFG80211' \
 	|| { echo "scan-done lacks the cfg80211 owner branch" >&2; exit 1; }
 echo "$scan_done" | grep -q 'scan_owner == AICWF_SCAN_REQUEST_WEXT' \
 	|| { echo "scan-done lacks the WEXT owner branch" >&2; exit 1; }
+echo "$scan_done" | grep -q 'kfree(rwnx_hw->scan_request->ssids);' \
+	|| { echo "scan-done does not free WEXT SSIDs" >&2; exit 1; }
 
 alloc=$(fn intf_tcp_alloc_msg "$tcp")
 test -n "$alloc"
