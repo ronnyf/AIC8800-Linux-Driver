@@ -226,5 +226,5 @@ The codebase builds with **0 warnings** under clang `-Wmissing-prototypes`. Rule
 
 - Alignment: `CONFIG_ALIGN_8BYTES`, `CONFIG_USB_ALIGN_DATA`  
 - Power: `CONFIG_WOWLAN=n`, `CONFIG_GPIO_WAKEUP=n`  
-- Features: `CONFIG_BAND_STEERING=n`, `CONFIG_RWNX_BFMER` controls MU-MIMO, `CONFIG_RWNX_RADAR=y`  
-- Compatibility: `CONFIG_USE_WIRELESS_EXT=y`, `CONFIG_BR_SUPPORT=n`
+- Features: `CONFIG_RWNX_RADAR=y`  
+- Compatibility: `CONFIG_USE_WIRELESS_EXT=y`
