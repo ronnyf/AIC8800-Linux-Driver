@@ -7,11 +7,6 @@
 #define BRCM_OUI       0x001018
 
 typedef enum {
-	START_MKEEP_ALIVE,
-	STOP_MKEEP_ALIVE,
-} GetCmdType;
-
-typedef enum {
 	/* don't use 0 as a valid subcommand */
 	VENDOR_NL80211_SUBCMD_UNSPECIFIED,
 
@@ -53,23 +48,6 @@ typedef enum {
 	/* This is reserved for future usage */
 
 } ANDROID_VENDOR_SUB_COMMAND;
-
-typedef enum {
-	WIFI_OFFLOAD_SUBCMD_START_MKEEP_ALIVE = ANDROID_NL80211_SUBCMD_WIFI_OFFLOAD_RANGE_START,
-	WIFI_OFFLOAD_SUBCMD_STOP_MKEEP_ALIVE,
-} WIFI_OFFLOAD_SUB_COMMAND;
-
-
-enum mkeep_alive_attributes {
-	MKEEP_ALIVE_ATTRIBUTE_ID = 0x1,
-	MKEEP_ALIVE_ATTRIBUTE_IP_PKT,
-	MKEEP_ALIVE_ATTRIBUTE_IP_PKT_LEN,
-	MKEEP_ALIVE_ATTRIBUTE_SRC_MAC_ADDR,
-	MKEEP_ALIVE_ATTRIBUTE_DST_MAC_ADDR,
-	MKEEP_ALIVE_ATTRIBUTE_PERIOD_MSEC,
-	MKEEP_ALIVE_ATTRIBUTE_AFTER_LAST,
-	MKEEP_ALIVE_ATTRIBUTE_MAX = MKEEP_ALIVE_ATTRIBUTE_AFTER_LAST - 1
-};
 
 enum debug_sub_command {
 	LOGGER_START_LOGGING = ANDROID_NL80211_SUBCMD_DEBUG_RANGE_START,
@@ -217,7 +195,6 @@ enum wifi_support_feature {
 	WIFI_FEATURE_LOGGER             = 0x20000,     /* WiFi Logger                      */
 	WIFI_FEATURE_HAL_EPNO           = 0x40000,     /* WiFi PNO enhanced                */
 	WIFI_FEATURE_RSSI_MONITOR       = 0x80000,     /* RSSI Monitor                     */
-	WIFI_FEATURE_MKEEP_ALIVE        = 0x100000,    /* WiFi mkeep_alive                 */
 	WIFI_FEATURE_CONFIG_NDO         = 0x200000,    /* ND offload configure             */
 	WIFI_FEATURE_TX_TRANSMIT_POWER  = 0x400000,    /* Capture Tx transmit power levels */
 	WIFI_FEATURE_CONTROL_ROAMING    = 0x800000,    /* Enable/Disable firmware roaming  */
@@ -332,15 +309,6 @@ struct wlan_driver_wake_reason_cnt_t {
 	struct rx_wake_pkt_type_classification_t rx_wake_pkt_classification_info;
 	struct rx_multicast_cnt_t rx_multicast_wake_pkt_info;
 };
-
-typedef struct wl_mkeep_alive_pkt {
-	u16 version;       /* Version for mkeep_alive */
-	u16 length;        /* length of fixed parameters in the structure */
-	u32 period_msec;   /* high bit on means immediate send */
-	u16 len_bytes;
-	u8  keep_alive_id; /* 0 - 3 for N = 4 */
-	u8  data[1];
-} wl_mkeep_alive_pkt_t;
 
 struct wiphy;
 int aicwf_vendor_init(struct wiphy *wiphy);
