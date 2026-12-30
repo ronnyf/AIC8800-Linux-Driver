@@ -57,6 +57,13 @@ echo "$connect" | awk '
 	/error = -EBUSY;/ && busy && !errno { errno=NR }
 	END { exit !(busy && errno && busy < errno) }
 ' || { echo 'connect: CO_BUSY must return -EBUSY' >&2; exit 1; }
+echo "$connect" | awk '
+	/rwnx_set_conn_state/ { state=1 }
+	/goto error;/ { gaps++ }
+	/rwnx_connect_error_restore/ { restore=1 }
+	state && /return/ && $0 !~ /return 0;/ && $0 !~ /return error;/ { bad=1 }
+	END { exit bad || !state || gaps != 3 || !restore }
+' || { echo 'connect: an error exit bypasses state restoration' >&2; exit 1; }
 
 disconnect=$(body rwnx_cfg80211_disconnect "$main")
 test -n "$disconnect"
