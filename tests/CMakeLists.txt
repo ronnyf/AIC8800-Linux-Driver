@@ -121,3 +121,7 @@ add_test(NAME cs_info_test COMMAND cs_info_test)
 add_test(NAME install_order_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/install_order_check.sh
 		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800)
+
+add_test(NAME usb_teardown_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/usb_teardown_check.sh
+		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic8800_fdrv)
