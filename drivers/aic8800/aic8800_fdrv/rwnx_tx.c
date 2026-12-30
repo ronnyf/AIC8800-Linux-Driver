@@ -13,6 +13,7 @@
 
 #include "rwnx_defs.h"
 #include "rwnx_tx.h"
+#include "rwnx_tx_guard.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_mesh.h"
 #include "rwnx_events.h"
@@ -1045,10 +1046,8 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	sta = rwnx_get_tx_priv(rwnx_vif, skb, &tid);
 	if (!sta)
 		goto free;
-	if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_AP ||
-	     RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_GO) &&
-	    !rwnx_vif->use_4addr && !is_multicast_ether_addr(eth_t.h_dest) &&
-	    !ether_addr_equal(sta->mac_addr, eth_t.h_dest))
+	if (!rwnx_tx_dest_valid(RWNX_VIF_TYPE(rwnx_vif), rwnx_vif->use_4addr,
+				sta->mac_addr, eth_t.h_dest))
 		goto free;
 
 	txq = rwnx_txq_sta_get(sta, tid, rwnx_hw);
@@ -1251,10 +1250,8 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     sta = rwnx_get_tx_priv(rwnx_vif, skb, &tid);
     if (!sta)
         goto free;
-    if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_AP ||
-         RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_GO) &&
-        !rwnx_vif->use_4addr && !is_multicast_ether_addr(eth_t.h_dest) &&
-        !ether_addr_equal(sta->mac_addr, eth_t.h_dest))
+    if (!rwnx_tx_dest_valid(RWNX_VIF_TYPE(rwnx_vif), rwnx_vif->use_4addr,
+                            sta->mac_addr, eth_t.h_dest))
         goto free;
 
     txq = rwnx_txq_sta_get(sta, tid, rwnx_hw);

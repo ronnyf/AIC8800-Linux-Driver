@@ -142,6 +142,19 @@ target_include_directories(rx_bounds_test PRIVATE
 target_link_libraries(rx_bounds_test PRIVATE GTest::gtest_main)
 add_test(NAME rx_bounds_test COMMAND rx_bounds_test)
 
+add_executable(tx_guard_test tx_guard_test.cc)
+target_include_directories(tx_guard_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(tx_guard_test PRIVATE GTest::gtest_main)
+add_test(NAME tx_guard_test COMMAND tx_guard_test)
+
+add_test(NAME tx_guard_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tx_guard_structural_check.sh
+		${DRIVER_DIR}/rwnx_tx.c
+		${DRIVER_DIR}/usb_host.c
+		${DRIVER_DIR}/rwnx_msg_tx.c
+		${DRIVER_DIR}/rwnx_main.c)
+
 add_test(NAME get_cs_info_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/get_cs_info_structural_check.sh
 		${DRIVER_DIR}/aic_priv_cmd.c)
