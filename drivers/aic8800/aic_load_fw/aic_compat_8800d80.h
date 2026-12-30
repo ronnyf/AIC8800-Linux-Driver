@@ -26,7 +26,6 @@
 #define FW_CALIBMODE_NAME_8800D80_U02       "calibmode_8800d80.bin"
 #define FW_PATCH_TABLE_NAME_8800D80_U02     "fw_patch_table_8800d80_u02.bin"
 
-#define FLASH_BIN_8800M80                   "host_wb_8800m80.bin"
 
 #define FW_USERCONFIG_NAME_8800D80          "aic_userconfig_8800d80.txt"
 
@@ -41,7 +40,6 @@
 #define FW_RAM_CALIBMODE_ADDR_8800D80_U02  0x1e0000
 #define FW_RAM_PATCH_BASE_ADDR_8800D80_U02 0x0020B43c
 
-#define FLASH_BIN_ADDR_8800M80             0x8000000
 
 #define CHIP_ID_H_MASK  0xC0
 #define IS_CHIP_ID_H()  ((chip_id & CHIP_ID_H_MASK) == CHIP_ID_H_MASK)
