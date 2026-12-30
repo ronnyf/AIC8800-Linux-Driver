@@ -18,17 +18,7 @@ test "$(grep -c 'archlinux:base@sha256:' "$root/.github/workflows/pacman-repo.ym
 	|| { echo "only the signing container may be digest-pinned" >&2; exit 1; }
 grep 'archlinux:base@sha256:' "$root/.github/workflows/pacman-repo.yml" | grep -q -- '-w /repo' \
 	|| { echo "digest pin is not on the -w /repo signing container" >&2; exit 1; }
-for wf in "$root"/.github/workflows/*.yml; do
-	grep "uses:" "$wf" > "$wf.uses.tmp" || true
-	while IFS= read -r line; do
-		case "$line" in
-		*uses:\ ./*) continue ;; # local reusable workflow
-		esac
-		if ! echo "$line" | grep -qE 'uses: [^@]+@[0-9a-f]{40} # v[0-9]'; then
-			rm -f "$wf.uses.tmp"
-			echo "$wf: unpinned or unlabelled uses: $line" >&2; exit 1
-		fi
-	done < "$wf.uses.tmp"
-	rm -f "$wf.uses.tmp"
-done
+if grep -h "uses:" "$root"/.github/workflows/*.yml | grep -v 'uses: \./' | grep -vE 'uses: [^@]+@[0-9a-f]{40} # v[0-9]'; then
+	echo "unpinned or unlabelled uses: above" >&2; exit 1
+fi
 echo "release checksum/pin check ok"
