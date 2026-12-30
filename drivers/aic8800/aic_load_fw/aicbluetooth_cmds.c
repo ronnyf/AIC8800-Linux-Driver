@@ -410,6 +410,7 @@ int rwnx_send_dbg_mem_read_req(struct aic_usb_dev *usbdev, u32 mem_addr,
 {
     struct dbg_mem_read_req *mem_read_req;
 
+    memset(cfm, 0, sizeof(*cfm));
 
     /* Build the DBG_MEM_READ_REQ message */
     mem_read_req = rwnx_msg_zalloc(DBG_MEM_READ_REQ, TASK_DBG, DRV_TASK_ID,
