@@ -25,6 +25,7 @@ _srcname="AIC8800-Linux-Driver-${pkgver}-${pkgrel}"
 _tag="v${pkgver}"
 [[ ${pkgrel} != 1 ]] && _tag+="-${pkgrel}"
 source=("${_srcname}.tar.gz::${url}/releases/download/${_tag}/${_srcname}.tar.gz")
+# The release workflow replaces this with the tarball's SHA-256 before makepkg.
 sha256sums=('SKIP')
 
 package() {
