@@ -23,9 +23,9 @@ echo "$rate" | awk '
 	/return ret;/ && guard { restore=NR }
 	END { exit !(call && guard && restore && call < guard && guard < restore) }
 ' || { echo "rate query does not return get_sta_info failure" >&2; exit 1; }
-test "$(echo "$rate" | grep -c 'aicwf_rate_table_index_valid')" -eq 1 \
+test "$(echo "$rate" | grep -c 'aicwf_rate_table_index_valid(')" -eq 1 \
 	|| { echo "rate query lacks the legacy table bound" >&2; exit 1; }
-test "$(echo "$rate" | grep -c 'aicwf_rate_table_2d_index_valid')" -eq 2 \
+test "$(echo "$rate" | grep -c 'aicwf_rate_table_2d_index_valid(')" -eq 2 \
 	|| { echo "rate query lacks a two-dimensional table bound" >&2; exit 1; }
 test "$(echo "$rate" | grep -c 'return -EINVAL;')" -eq 3 \
 	|| { echo "rate query must reject each invalid table index" >&2; exit 1; }
