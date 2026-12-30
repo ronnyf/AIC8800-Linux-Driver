@@ -2329,6 +2329,8 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
             vif->wdev.iftype = old_type;
             spin_lock_bh(&vif->rwnx_hw->cb_lock);
             vif->up = false;
+            if (vif->rwnx_hw->monitor_vif == vif->vif_index)
+                vif->rwnx_hw->monitor_vif = RWNX_INVALID_VIF;
             vif->vif_index = RWNX_INVALID_VIF;
             spin_unlock_bh(&vif->rwnx_hw->cb_lock);
             return ret;
