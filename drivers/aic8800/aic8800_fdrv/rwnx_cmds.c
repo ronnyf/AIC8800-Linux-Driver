@@ -70,6 +70,8 @@ static void cmd_mgr_unlink(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
                            struct rwnx_hw *rwnx_hw)
 {
     lockdep_assert_held(&cmd_mgr->lock);
+    if (list_empty(&cmd->list))
+        return;
     list_del(&cmd->list);
     cmd_mgr->queue_sz--;
     cmd->flags &= ~RWNX_CMD_FLAG_WAIT_CFM;
@@ -81,11 +83,12 @@ static void cmd_mgr_unlink(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
 static void cmd_mgr_timeout(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
     lockdep_assert_held(&cmd_mgr->lock);
+    if (cmd->flags & RWNX_CMD_FLAG_DONE)
+        return;
+
     cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-    if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-        cmd->result = -ETIMEDOUT;
-        cmd_complete(cmd_mgr, cmd);
-    }
+    cmd->result = -ETIMEDOUT;
+    cmd_complete(cmd_mgr, cmd);
 }
 
 int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
@@ -280,7 +283,13 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
         }
         #else
         unsigned long tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS/*AIDEN workaround* cmd_mgr->queue_sz*/);
-        if (!wait_for_completion_killable_timeout(&cmd->complete, tout)) {
+        unsigned long left = wait_for_completion_timeout(&cmd->complete, tout);
+
+        spin_lock_bh(&cmd_mgr->lock);
+        if (!left && !(cmd->flags & RWNX_CMD_FLAG_DONE)) {
+            cmd_mgr_timeout(cmd_mgr, cmd);
+            cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
+            spin_unlock_bh(&cmd_mgr->lock);
             AICWFDBG(LOGERROR, "%s cmd timed-out cmd_mgr->queue_sz:%d\n", __func__,cmd_mgr->queue_sz);
         #ifdef AICWF_SDIO_SUPPORT
             ret = aicwf_sdio_writeb(sdiodev, SDIOWIFI_WAKEUP_REG, 2);
@@ -288,23 +297,15 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
                 sdio_err("reg:%d write failed!\n", SDIOWIFI_WAKEUP_REG);
             }
         #endif
-
             cmd_dump(cmd);
-            spin_lock_bh(&cmd_mgr->lock);
-
-            cmd_mgr_timeout(cmd_mgr, cmd);
+            ret = -ETIMEDOUT;
+        } else {
             cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
-			ret = -ETIMEDOUT;
             spin_unlock_bh(&cmd_mgr->lock);
-        }
-		else{
-			spin_lock_bh(&cmd_mgr->lock);
-			cmd_mgr_unlink(cmd_mgr, cmd, usbdev->rwnx_hw);
-			spin_unlock_bh(&cmd_mgr->lock);
-			rwnx_cmd_free(cmd);//kfree(cmd);AIDEN
+            rwnx_cmd_free(cmd);//kfree(cmd);AIDEN
             if(!list_empty(&cmd_mgr->cmds) && usbdev->state == USB_UP_ST)
                 WAKE_CMD_WORK(cmd_mgr);
-		}
+        }
         #endif
     } else {
         cmd->result = 0;
@@ -363,7 +364,7 @@ void cmd_mgr_task_process(struct work_struct *work)
     struct rwnx_cmd_mgr *cmd_mgr = container_of(work, struct rwnx_cmd_mgr, cmdWork);
     struct rwnx_cmd *cur, *next = NULL;
     unsigned long tout;
-    long left;
+    unsigned long left;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -401,9 +402,9 @@ void cmd_mgr_task_process(struct work_struct *work)
             kfree(next->a2e_msg);
 
             tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-            left = wait_for_completion_killable_timeout(&next->complete, tout);
+            left = wait_for_completion_timeout(&next->complete, tout);
             spin_lock_bh(&cmd_mgr->lock);
-            if (!left) {
+            if (!left && !(next->flags & RWNX_CMD_FLAG_DONE)) {
                 AICWFDBG(LOGERROR, "%s cmd timed-out cmd_mgr->queue_sz:%d\n", __func__, cmd_mgr->queue_sz);
                 cmd_dump(next);
                 //AIDEN  workaround
@@ -519,7 +520,7 @@ static void cmd_mgr_drain(struct rwnx_cmd_mgr *cmd_mgr)
 
     spin_lock_bh(&cmd_mgr->lock);
     list_for_each_entry_safe(cur, nxt, &cmd_mgr->cmds, list) {
-        list_del(&cur->list);
+        list_del_init(&cur->list);
         //cmd_mgr->queue_sz--;
         if (!(cur->flags & RWNX_CMD_FLAG_NONBLOCK))
             complete(&cur->complete);
