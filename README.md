@@ -63,7 +63,15 @@ No Linux host handy? Compile-check in Docker instead: [docs/docker-build.md](doc
 
 ## Firmware for other chips
 
-Only AIC8800D80 firmware is shipped. Base AIC8800, DC/DW and D80X2 need theirs in `/lib/firmware/aic8800/`, `aic8800DC/` or `aic8800D80X2/` (not included: redistribution terms unclear). Base chip files: [armbian/firmware](https://github.com/armbian/firmware/tree/master/aic8800/USB/aic8800). Missing files show as `fmacfw.bin file failed to open` or `wrong size of firmware file` in `dmesg`.
+Only AIC8800D80 firmware is shipped; the pacman and `.deb` packages contain only `fw/aic8800D80`. The other chips require files installed manually (redistribution terms are unclear, so no binaries are included):
+
+| Chip | Required directory under `/lib/firmware` | Source or manual-install step |
+| --- | --- | --- |
+| Base AIC8800 | `aic8800/` | Obtain the files from [armbian/firmware](https://github.com/armbian/firmware/tree/master/aic8800/USB/aic8800), then copy them into `/lib/firmware/aic8800/`. |
+| DC / DW | `aic8800DC/` | Obtain the files from [armbian/firmware](https://github.com/armbian/firmware/tree/master/aic8800/USB/aic8800DC), then copy them into `/lib/firmware/aic8800DC/`. |
+| D80X2 | `aic8800D80X2/` | No public source known; take the files from your adapter vendor's Linux driver package, then copy them into `/lib/firmware/aic8800D80X2/`. |
+
+Create the destination directory before copying, for example `sudo install -d /lib/firmware/aic8800DC`. Missing files show as `fmacfw.bin file failed to open` or `wrong size of firmware file` in `dmesg`.
 
 ## Credits
 
