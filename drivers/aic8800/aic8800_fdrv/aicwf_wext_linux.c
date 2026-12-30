@@ -892,7 +892,6 @@ err_free_request:
 		vfree(request);
 	}
 	rwnx_hw->wext_scan = 0;
-	rwnx_hw->scan_request = NULL;
 	return ret;
 }
 
