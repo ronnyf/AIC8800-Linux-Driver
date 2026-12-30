@@ -3,7 +3,7 @@ project(aic8800-unit-tests C CXX)
 
 # Userspace unit tests for pure-logic driver code. The real .c files are
 # compiled unmodified against tests/shims/ (stub <linux/*.h> headers).
-# Kernel-coupled code (skb, cfg80211, USB) is out of scope.
+# Kernel-coupled code: see AGENTS.md Testing.
 enable_testing()
 find_package(GTest REQUIRED)
 

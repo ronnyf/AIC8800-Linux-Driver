@@ -222,6 +222,37 @@ The codebase builds with **0 warnings** under clang `-Wmissing-prototypes`. Rule
 - No `printk()` — use `AICWFDBG(level, ...)` or `RWNX_DBG(...)` (see Debugging section)
 - `printk(KERN_CRIT ...)` is reserved for critical errors only
 
+## Testing
+
+Owner decision 2026-12-30. Supersedes "no kernel-API shim layer" in `docs/brief/brief-pr-validation-tests.md`.
+
+**Rule:** every behaviour change has a test that fails without it. Deletions, declarations exempt.
+
+Use the first tier that fits:
+
+1. **Helper + GoogleTest** (default). Move parsing, limits, predicates, state transitions into small `.c`/`.h` the driver calls. Test the real code.
+2. **Mocks** (GoogleMock + `tests/shims/`): `aicbluetooth_cmds.c`, `rwnx_cmds.c`, `aic_txrxif.c`, or another file that compiles unmodified with small mocks. For forced failures (alloc, timeout, thread start), call order, free-exactly-once.
+   - Mock only what that file needs
+   - Never mock cfg80211/netdev behaviour
+   - No behaviour change just to satisfy a mock
+3. **Structural check** (`tests/*_check.sh`): guard/lock/order lines no test can execute. Must fail when the line is removed.
+4. **None:** PR body lists the lines, why, how checked. Reviewer decides.
+
+Not yet available: VM test against fake USB adapter (#174).
+
+**Hardware:** change to probe, disconnect, teardown or interface add/remove needs plug, unplug, `rmmod` run on a real adapter before merge. Needs root: ask owner in the PR with exact commands; paste `uname -r` + dmesg.
+
+Run: `cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir tests/build --output-on-failure`
+
+## Merge Requirements
+
+- All review threads resolved; resolve only with the finding's "Done when" output in the thread (reviewer re-checks)
+- Nice / pre-existing finding: fix, or follow-up issue linked in thread
+- CI green on current `main`
+- Tests per above
+- Stacked PRs: squash parent first, then `git rebase --onto main <old parent head>`
+- Deletion-only work: base on `main`, don't stack
+
 ## Special Considerations
 
 - Alignment: `CONFIG_ALIGN_8BYTES`, `CONFIG_USB_ALIGN_DATA`  
