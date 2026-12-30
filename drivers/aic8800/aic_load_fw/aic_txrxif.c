@@ -100,15 +100,15 @@ void aicwf_bus_deinit(struct device *dev)
         return;
     }
 
+	mdelay(500);
+    aicwf_bus_stop(bus_if);
+
     if (bus_if->busrx_thread) {
         complete_all(&bus_if->busrx_trgg);
         send_sig(SIGTERM, bus_if->busrx_thread, 1);
         kthread_stop(bus_if->busrx_thread);
         bus_if->busrx_thread = NULL;
     }
-
-	mdelay(500);
-    aicwf_bus_stop(bus_if);
 
     usbdev = bus_if->bus_priv.usb;
     usbdev->app_cmp = false;
@@ -322,18 +322,8 @@ static void aicwf_recvframe_queue_deinit(struct list_head *q)
 
 void aicwf_rx_deinit(struct aicwf_rx_priv* rx_priv)
 {
-    struct aicwf_bus *bus_if;
-
     if (!rx_priv)
         return;
-
-    bus_if = rx_priv->usbdev->bus_if;
-    if (bus_if && bus_if->busrx_thread) {
-        complete_all(&bus_if->busrx_trgg);
-        send_sig(SIGTERM, bus_if->busrx_thread, 1);
-        kthread_stop(bus_if->busrx_thread);
-        bus_if->busrx_thread = NULL;
-    }
 
     aicwf_frame_queue_flush(&rx_priv->rxq);
     aicwf_recvframe_queue_deinit(&rx_priv->rxframes_freequeue);
