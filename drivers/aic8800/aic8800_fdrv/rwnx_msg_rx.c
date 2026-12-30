@@ -950,10 +950,10 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
 	dev = rwnx_vif->ndev;
     wdev = dev->ieee80211_ptr;
 
-    if (ind->assoc_req_ie_len > SM_ASSOC_IE_LEN ||
-        ind->assoc_rsp_ie_len > SM_ASSOC_IE_LEN - ind->assoc_req_ie_len ||
-        msg->param_len < offsetof(struct sm_connect_ind, assoc_ie_buf) +
-                         ind->assoc_req_ie_len + ind->assoc_rsp_ie_len) {
+    if (!rwnx_assoc_ies_in_bounds(ind->assoc_req_ie_len, ind->assoc_rsp_ie_len,
+                                  SM_ASSOC_IE_LEN,
+                                  offsetof(struct sm_connect_ind, assoc_ie_buf),
+                                  msg->param_len)) {
         AICWFDBG(LOGERROR, "%s invalid association IE lengths\r\n", __func__);
         return 0;
     }

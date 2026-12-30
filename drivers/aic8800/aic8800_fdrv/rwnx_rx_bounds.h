@@ -26,4 +26,11 @@ static inline bool rwnx_cmd_rsp_valid(const u8 *body, unsigned int len)
 	return len >= 12 && (u16)(body[6] | body[7] << 8) <= len - 12;
 }
 
+/* Assoc IEs: req + rsp fit in the max-byte buffer and in param_len after hdr. */
+static inline bool rwnx_assoc_ies_in_bounds(u16 req, u16 rsp, unsigned int max,
+					    unsigned int hdr, u16 param_len)
+{
+	return req <= max && rsp <= max - req && param_len >= hdr + req + rsp;
+}
+
 #endif /* _RWNX_RX_BOUNDS_H_ */

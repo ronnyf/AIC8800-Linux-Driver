@@ -41,4 +41,16 @@ TEST(RxBounds, CmdRsp) {
 	EXPECT_FALSE(rwnx_cmd_rsp_valid(body, 64));
 }
 
+// Assoc req+rsp IEs must fit in the 800-byte buffer and in param_len.
+TEST(RxBounds, AssocIes) {
+	const unsigned int max = 800, hdr = 40;
+	EXPECT_TRUE(rwnx_assoc_ies_in_bounds(800, 0, max, hdr, hdr + 800));
+	EXPECT_TRUE(rwnx_assoc_ies_in_bounds(700, 100, max, hdr, hdr + 800));
+	EXPECT_FALSE(rwnx_assoc_ies_in_bounds(700, 101, max, hdr, hdr + 801));
+	EXPECT_FALSE(rwnx_assoc_ies_in_bounds(801, 0, max, hdr, hdr + 801));
+	EXPECT_FALSE(rwnx_assoc_ies_in_bounds(700, 700, max, hdr, 0xffff));
+	EXPECT_TRUE(rwnx_assoc_ies_in_bounds(10, 20, max, hdr, hdr + 30));
+	EXPECT_FALSE(rwnx_assoc_ies_in_bounds(10, 20, max, hdr, hdr + 29));
+}
+
 }  // namespace
