@@ -2188,13 +2188,6 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 	AICWFDBG(LOGINFO, "del_iface: %p, %x\n",wdev, wdev->address[5]);
 
     if (!dev || !rwnx_vif->ndev) {
-#if 0
-	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
-		if (timer_pending(&rwnx_hw->p2p_alive_timer)) {
-			del_timer_sync(&rwnx_hw->p2p_alive_timer);
-		}
-	}
-#endif
         spin_lock_bh(&rwnx_hw->cb_lock);
         rwnx_vif->up = false;
         spin_unlock_bh(&rwnx_hw->cb_lock);
