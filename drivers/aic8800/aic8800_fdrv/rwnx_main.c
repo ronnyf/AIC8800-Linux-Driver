@@ -3728,6 +3728,9 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
+    if (!rwnx_vif_idx_valid(rwnx_hw, rwnx_vif->vif_index))
+        return -ENETDOWN;
+
     INIT_WORK(&rwnx_vif->sta_probe.apmprobestaWork, apm_probe_sta_work_process);
     rwnx_vif->sta_probe.apmprobesta_wq = create_singlethread_workqueue("apmprobe_wq");
     if (!rwnx_vif->sta_probe.apmprobesta_wq) {
@@ -4666,6 +4669,8 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
             break;
     }
 
+    if (!rwnx_vif_idx_valid(rwnx_hw, rwnx_vif->vif_index))
+        return -ENETDOWN;
 
     /* Get STA on which management frame has to be sent */
     rwnx_sta = rwnx_retrieve_sta(rwnx_hw, rwnx_vif, mgmt->da,

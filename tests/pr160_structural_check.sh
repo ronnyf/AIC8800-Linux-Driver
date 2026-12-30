@@ -56,6 +56,16 @@ test -n "$change"
 need "$change" 'netif_running(dev) && vif->vif_index == RWNX_INVALID_VIF' change_iface
 need "$change" 'return -ENETDOWN;' change_iface
 
+start_ap=$(body rwnx_cfg80211_start_ap "$main")
+test -n "$start_ap"
+need "$start_ap" 'if (!rwnx_vif_idx_valid(rwnx_hw, rwnx_vif->vif_index))' start_ap
+need "$start_ap" 'return -ENETDOWN;' start_ap
+
+mgmt=$(body rwnx_cfg80211_mgmt_tx "$main")
+test -n "$mgmt"
+need "$mgmt" 'if (!rwnx_vif_idx_valid(rwnx_hw, rwnx_vif->vif_index))' mgmt_tx
+need "$mgmt" 'return -ENETDOWN;' mgmt_tx
+
 close=$(body rwnx_close "$main")
 test -n "$close"
 need "$close" 'bool bus_down = false;' close
