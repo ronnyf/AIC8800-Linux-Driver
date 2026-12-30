@@ -227,7 +227,6 @@ void aicwf_bus_deinit(struct device *dev)
     usb = bus_if->bus_priv.usb;
     aicwf_usb_rx_quiesce(usb);
 
-    /* per device: g_rwnx_plat is whichever dongle probed last */
     if (usb->rwnx_hw && usb->rwnx_hw->plat->enabled) {
         rwnx_platform_deinit(usb->rwnx_hw);
     }else{
