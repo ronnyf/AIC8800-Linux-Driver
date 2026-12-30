@@ -254,6 +254,7 @@ Run: `cmake -S tests -B tests/build && cmake --build tests/build && ctest --test
 
 ## Merge Requirements
 
+- **Ready signal:** implementing agent comments `Ready to merge: <full commit sha>` once nothing is uncommitted or unpushed. Only that sha gets merged; a later push voids it; no pushes after signalling (branch is deleted on merge). Green CI alone != finished
 - All review threads resolved; resolve only with the finding's "Done when" output in the thread (reviewer re-checks)
 - Nice / pre-existing finding: fix, or follow-up issue linked in thread
 - CI green on current `main`; docs/comment-only PRs need no CI
