@@ -3,6 +3,7 @@
 #include "reg_access.h"
 #include "rwnx_platform.h"
 #include "aicwf_compat_8800dc.h"
+#include "aic_dc_patch.h"
 
 #define RWNX_MAC_FW_RF_BASE_NAME_8800DC   "lmacfw_rf_8800dc.bin"
 
@@ -2568,14 +2569,44 @@ rf_misc_ram_lite_t dpd_res;
 rf_misc_ram_lite_t loft_res_local;
 #endif
 
+static int aic_dc_block_write_cb(void *ctx, u32 addr, u32 len, u32 *dst)
+{
+    int ret = rwnx_send_dbg_mem_block_write_req(ctx, addr, len, dst);
+
+    if (ret)
+        AICWFDBG(LOGINFO, "write describe information fail \n");
+    else
+        AICWFDBG(LOGINFO, "%.124s", (char *)&dst[1]);
+    return ret;
+}
+
+static int aic_dc_write_cb(void *ctx, u32 addr, u32 data)
+{
+    int ret;
+
+    AICWFDBG(LOGERROR, "patch_tbl:  %x  %x\n", addr, data);
+    ret = rwnx_send_dbg_mem_write_req(ctx, addr, data);
+    if (ret)
+        AICWFDBG(LOGERROR, "bin upload fail: %x, err:%d\r\n", addr, ret);
+    return ret;
+}
+
+static void aic_dc_release_cb(void *ctx, u32 **dst)
+{
+    (void)ctx;
+    rwnx_release_firmware_common(dst);
+}
+
 int aicwf_patch_table_load(struct rwnx_hw *rwnx_hw, char *filename)
 {
-    int err = 0;
     int size;
-    unsigned int i = 0;
     u32 *dst = NULL;
-    const u32 describe_size = 124;
-    u32 describe_base;
+    struct aic_dc_patch_ops ops = {
+        .ctx = rwnx_hw,
+        .block_write = aic_dc_block_write_cb,
+        .write = aic_dc_write_cb,
+        .release = aic_dc_release_cb,
+    };
 
     AICWFDBG(LOGINFO, "### Upload %s \n", filename);
 
@@ -2584,36 +2615,14 @@ int aicwf_patch_table_load(struct rwnx_hw *rwnx_hw, char *filename)
         AICWFDBG(LOGERROR, "No such file or directory\n");
         return -1;
     }
-    if (size < 128 || (size - 128) % 8) {
+    if (!aic_dc_patch_size_valid(size)) {
         AICWFDBG(LOGERROR, "wrong size of firmware file\n");
-        err = -EINVAL;
-        goto out;
+    } else {
+        AICWFDBG(LOGINFO, "tbl size = %d \n", size);
+        AICWFDBG(LOGINFO, "FMACFW_PATCH_TBL_8800DC_U02_DESCRIBE_BASE = %x \n", dst[0]);
     }
 
-    AICWFDBG(LOGINFO, "tbl size = %d \n", size);
-    describe_base = dst[0];
-    AICWFDBG(LOGINFO, "FMACFW_PATCH_TBL_8800DC_U02_DESCRIBE_BASE = %x \n", describe_base);
-
-    err = rwnx_send_dbg_mem_block_write_req(rwnx_hw, describe_base, describe_size + 4, dst);
-    if (err) {
-        AICWFDBG(LOGINFO, "write describe information fail \n");
-        goto out;
-    }
-
-    AICWFDBG(LOGINFO, "%.124s", (char *)&dst[1]);
-
-    for (i = 128 / 4; i + 1 < size / 4; i += 2) {
-        AICWFDBG(LOGERROR, "patch_tbl:  %x  %x\n", dst[i], dst[i + 1]);
-        err = rwnx_send_dbg_mem_write_req(rwnx_hw, dst[i], dst[i + 1]);
-        if (err) {
-            AICWFDBG(LOGERROR, "bin upload fail: %x, err:%d\r\n", dst[i], err);
-            break;
-        }
-    }
-
-out:
-    rwnx_release_firmware_common(&dst);
-    return err;
+    return aic_dc_patch_load(dst, size, &ops);
 }
 
 #define PATCH_VARGRP_MAGIC_NUM          0x47564150

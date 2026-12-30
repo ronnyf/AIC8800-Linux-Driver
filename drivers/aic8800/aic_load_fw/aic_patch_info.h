@@ -19,6 +19,15 @@ struct aicbt_patch_table {
 	struct aicbt_patch_table *next;
 };
 
+struct aicbt_patch_load_ops {
+	void *ctx;
+	int (*write)(void *ctx, uint32_t addr, uint32_t data);
+	void (*free)(void *ctx, struct aicbt_patch_table *head);
+	void (*btmode)(void *ctx, struct aicbt_patch_table *entry);
+	void (*version)(void *ctx, struct aicbt_patch_table *entry);
+	void (*poweroff)(void *ctx);
+};
+
 struct aicbt_patch_info_t {
     uint32_t info_len;
 //base len start
@@ -39,6 +48,8 @@ struct aicbt_patch_info_t {
 };
 
 int aicbt_patch_btm_mode_len_valid(uint32_t len);
+int aicbt_patch_table_load_entries(struct aicbt_patch_table *head,
+				   const struct aicbt_patch_load_ops *ops);
 int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t);
 
 #endif /* _AIC_PATCH_INFO_H_ */

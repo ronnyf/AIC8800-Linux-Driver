@@ -12,6 +12,40 @@ int aicbt_patch_btm_mode_len_valid(uint32_t len)
     return 0;
 }
 
+int aicbt_patch_table_load_entries(struct aicbt_patch_table *head,
+				   const struct aicbt_patch_load_ops *ops)
+{
+	struct aicbt_patch_table *p;
+	int ret = 0, i;
+
+	for (p = head; p != NULL; p = p->next) {
+		uint32_t *data = p->data;
+
+		if (AICBT_PT_BTMODE == p->type) {
+			ret = aicbt_patch_btm_mode_len_valid(p->len);
+			if (ret)
+				goto free;
+			ops->btmode(ops->ctx, p);
+		}
+		if (p->type == 0x06) {
+			ops->version(ops->ctx, p);
+			continue;
+		}
+		for (i = 0; i < p->len; i++) {
+			ret = ops->write(ops->ctx, data[0], data[1]);
+			if (ret)
+				goto free;
+			data += 2;
+		}
+		if (p->type == AICBT_PT_PWRON)
+			ops->poweroff(ops->ctx);
+	}
+
+free:
+	ops->free(ops->ctx, head);
+	return ret;
+}
+
 int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t)
 {
     uint8_t *patch_info_array = (uint8_t*)patch_info;

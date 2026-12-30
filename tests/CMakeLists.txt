@@ -64,6 +64,12 @@ target_include_directories(patch_info_test PRIVATE
 target_link_libraries(patch_info_test PRIVATE GTest::gtest_main)
 add_test(NAME patch_info_test COMMAND patch_info_test)
 
+add_executable(dc_patch_test dc_patch_test.cc)
+target_include_directories(dc_patch_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(dc_patch_test PRIVATE GTest::gtest_main)
+add_test(NAME dc_patch_test COMMAND dc_patch_test)
+
 add_executable(rxbuff_pool_test rxbuff_pool_test.cc
 	${LOADFW_DIR}/aic_rxbuff_pool.c)
 target_include_directories(rxbuff_pool_test PRIVATE
