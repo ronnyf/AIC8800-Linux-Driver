@@ -25,7 +25,6 @@
 
 #define FW_BT_CONF_NAME_8800D80X2             "aicbt.conf"
 
-#define FLASH_BIN_8800M80X2                   "host_wb_8800m80x2.bin"
 
 #define FW_USERCONFIG_NAME_8800D80X2          "aic_userconfig_8800d80x2.txt"
 
@@ -38,7 +37,6 @@
 #define FW_RAM_ADID_BASE_ADDR_8800D80X2_U05  0x003018f8
 #define FW_RAM_PATCH_BASE_ADDR_8800D80X2_U05 0x0030b48c
 
-#define FLASH_BIN_ADDR_8800M80X2             0x8000000
 
 
 int aicwf_patch_config_8800d80x2(struct aic_usb_dev *usb_dev);
