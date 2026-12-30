@@ -56,6 +56,14 @@ test -n "$change"
 need "$change" 'netif_running(dev) && vif->vif_index == RWNX_INVALID_VIF' change_iface
 need "$change" 'return -ENETDOWN;' change_iface
 
+close=$(body rwnx_close "$main")
+test -n "$close"
+need "$close" 'bool bus_down = false;' close
+need "$close" 'bus_down = bus_if->state == BUS_DOWN_ST ||' close
+need "$close" 'while (!bus_down &&' close
+need "$close" 'if (bus_down) {' close
+need "$close" 'rwnx_set_conn_state(&rwnx_vif->drv_conn_state, RWNX_DRV_STATUS_DISCONNECTED);' close
+
 cqm=$(body rwnx_cfg80211_set_cqm_rssi_config "$main")
 test -n "$cqm"
 need "$cqm" '!rwnx_vif_idx_valid(rwnx_hw, rwnx_vif->vif_index)' cqm_rssi

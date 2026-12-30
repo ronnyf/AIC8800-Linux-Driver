@@ -1245,18 +1245,23 @@ static int rwnx_close(struct net_device *dev)
     int waiting_counter = 20;
     int test_counter = 0;
     bool fw_vif = rwnx_vif->vif_index != RWNX_INVALID_VIF;
+    bool bus_down = false;
 #if defined(AICWF_USB_SUPPORT)
     struct aic_usb_dev *usbdev = NULL;
     bus_if = dev_get_drvdata(rwnx_hw->dev);
-    if (bus_if)
+    if (bus_if) {
         usbdev = bus_if->bus_priv.usb;
+        bus_down = bus_if->state == BUS_DOWN_ST ||
+                   usbdev->state == USB_DOWN_ST;
+    }
 #endif
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
 	test_counter = waiting_counter;
-	while(atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_DISCONNECTING||
-		atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_CONNECTING){
+	while (!bus_down &&
+		(atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_DISCONNECTING ||
+		 atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_CONNECTING)) {
 		AICWFDBG(LOGDEBUG, "%s wifi is connecting or disconnecting, waiting 200ms for state to stable\r\n", __func__);
 		msleep(200);
 		test_counter--;
@@ -1316,7 +1321,9 @@ static int rwnx_close(struct net_device *dev)
         if (usbdev->bus_if->state != BUS_DOWN_ST && usbdev->state != USB_DOWN_ST)
 			AICWFDBG(LOGINFO, "state: %d %d \r\n", (int)usbdev->bus_if->state, (int)usbdev->state);
 
-		if(RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_STATION ||
+		if (bus_down) {
+			rwnx_set_conn_state(&rwnx_vif->drv_conn_state, RWNX_DRV_STATUS_DISCONNECTED);
+		} else if(RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_STATION ||
 			RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_CLIENT){
 			test_counter = waiting_counter;
 			if(atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_CONNECTED){
