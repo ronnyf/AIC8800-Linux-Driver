@@ -2170,6 +2170,8 @@ static void rwnx_p2p_dev_vif_clear(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwn
 	rwnx_hw->is_p2p_alive = 0;
 }
 
+static void rwnx_cfgp2p_stop_p2p_device(struct wiphy *wiphy, struct wireless_dev *wdev);
+
 /**
  * @del_virtual_intf: remove the virtual interface
  */
@@ -2188,6 +2190,7 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 	AICWFDBG(LOGINFO, "del_iface: %p, %x\n",wdev, wdev->address[5]);
 
     if (!dev || !rwnx_vif->ndev) {
+        rwnx_cfgp2p_stop_p2p_device(wiphy, wdev);
         spin_lock_bh(&rwnx_hw->cb_lock);
         rwnx_vif->up = false;
         spin_unlock_bh(&rwnx_hw->cb_lock);
