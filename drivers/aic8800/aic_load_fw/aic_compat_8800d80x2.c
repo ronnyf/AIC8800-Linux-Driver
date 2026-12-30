@@ -788,8 +788,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
     }
 
     ret = 0;
-    goto out;
-
 out:
     if (head)
         aicbt_patch_table_free(head);
