@@ -66,15 +66,15 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
         bus_if->bustx_thread  = NULL;
         txrx_err("aicwf_bustx_thread run fail\n");
         ret = -ENOMEM;
-        goto fail;
     }
 
     if (IS_ERR(bus_if->busrx_thread)) {
         bus_if->busrx_thread  = NULL;
         txrx_err("aicwf_busrx_thread run fail\n");
         ret = -ENOMEM;
-        goto fail;
     }
+    if (ret)
+        goto fail;
 
     return ret;
 fail:
