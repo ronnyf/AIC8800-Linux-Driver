@@ -78,6 +78,22 @@ target_compile_definitions(fw_idx_test PRIVATE
 target_link_libraries(fw_idx_test PRIVATE GTest::gtest_main)
 add_test(NAME fw_idx_test COMMAND fw_idx_test)
 
+add_executable(probe_err_test probe_err_test.cc)
+target_include_directories(probe_err_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_compile_definitions(probe_err_test PRIVATE
+	NX_REMOTE_STA_MAX=32 NX_VIRT_DEV_MAX=4)
+target_link_libraries(probe_err_test PRIVATE GTest::gtest_main)
+add_test(NAME probe_err_test COMMAND probe_err_test)
+
+add_test(NAME probe_err_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/probe_err_structural_check.sh
+		${DRIVER_DIR}/rwnx_main.c
+		${DRIVER_DIR}/aicwf_compat_8800d80.c
+		${DRIVER_DIR}/aicwf_compat_8800d80x2.c
+		${DRIVER_DIR}/aicwf_compat_8800dc.c)
+
+
 add_test(NAME staloss_lock_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/staloss_lock_check.sh
 		${DRIVER_DIR}/rwnx_main.c)

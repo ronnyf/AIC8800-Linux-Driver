@@ -20,16 +20,16 @@ int aicwf_set_rf_config_8800d80x2(struct rwnx_hw *rwnx_hw, struct mm_set_rf_cali
 	int ret = 0;
 
 	if ((ret = rwnx_send_txpwr_lvl_v4_req(rwnx_hw))) {
-		return -1;
+		return ret;
 	}
 	if ((ret = rwnx_send_txpwr_lvl_adj_req(rwnx_hw))) {
-		return -1;
+		return ret;
 	}
 	if ((ret = rwnx_send_txpwr_ofst2x_v2_req(rwnx_hw))) {
-		return -1;
+		return ret;
 	}
 	if ((ret = rwnx_send_rf_calib_req(rwnx_hw, cfm))) {
-		return -1;
+		return ret;
 	}
 	return 0 ;
 }

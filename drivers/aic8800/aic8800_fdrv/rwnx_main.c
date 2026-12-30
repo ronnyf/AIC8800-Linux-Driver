@@ -8395,34 +8395,6 @@ static void rf_config(struct rwnx_hw *rwnx_hw)
     }
 }
 #endif
-#if 0
-static int start_from_bootrom(struct rwnx_hw *rwnx_hw)
-{
-    int ret = 0;
-
-	/* memory access */
-#ifdef CONFIG_ROM_PATCH_EN
-	const u32 rd_addr = ROM_FMAC_FW_ADDR;
-	const u32 fw_addr = ROM_FMAC_FW_ADDR;
-#else
-	const u32 rd_addr = RAM_FMAC_FW_ADDR;
-	const u32 fw_addr = RAM_FMAC_FW_ADDR;
-#endif
-	struct dbg_mem_read_cfm rd_cfm;
-	AICWFDBG(LOGINFO, "Read FW mem: %08x\n", rd_addr);
-	if ((ret = rwnx_send_dbg_mem_read_req(rwnx_hw, rd_addr, &rd_cfm))) {
-		return -1;
-	}
-	AICWFDBG(LOGINFO, "cfm: [%08x] = %08x\n", rd_cfm.memaddr, rd_cfm.memdata);
-
-	/* fw start */
-	AICWFDBG(LOGINFO, "Start app: %08x\n", fw_addr);
-	if ((ret = rwnx_send_dbg_start_app_req(rwnx_hw, fw_addr, HOST_START_APP_AUTO))) {
-		return -1;
-	}
-	return 0;
-}
-#endif
 /**
  *
  */
@@ -8485,7 +8457,7 @@ static int start_from_bootrom(struct rwnx_hw *rwnx_hw)
 	struct dbg_mem_read_cfm rd_cfm;
 	AICWFDBG(LOGINFO, "Read FW mem: %08x\n", rd_addr);
 	if ((ret = rwnx_send_dbg_mem_read_req(rwnx_hw, rd_addr, &rd_cfm))) {
-		return -1;
+		return ret;
 	}
 	AICWFDBG(LOGINFO, "cfm: [%08x] = %08x\n", rd_cfm.memaddr, rd_cfm.memdata);
 
@@ -8497,13 +8469,15 @@ static int start_from_bootrom(struct rwnx_hw *rwnx_hw)
 	/* fw start */
 	AICWFDBG(LOGINFO, "Start app: %08x, %d\n", fw_addr, boot_type);
 	if ((ret = rwnx_send_dbg_start_app_req(rwnx_hw, fw_addr, boot_type))) {
-		return -1;
+		return ret;
 	}
 	return 0;
 }
 
 
-static int rwnx_ic_system_init(struct rwnx_hw *rwnx_hw){
+static int rwnx_ic_system_init(struct rwnx_hw *rwnx_hw)
+{
+	int ret;
 
 	if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8801){
 		system_config(rwnx_hw);
@@ -8513,17 +8487,20 @@ static int rwnx_ic_system_init(struct rwnx_hw *rwnx_hw){
 		aicwf_usb_config(rwnx_hw);
 #endif
 		system_config(rwnx_hw);
-		if (rwnx_platform_on(rwnx_hw, NULL))
-			return -1;
+		ret = rwnx_platform_on(rwnx_hw, NULL);
+		if (ret)
+			return rwnx_probe_err(ret);
 
 #if defined(CONFIG_START_FROM_BOOTROM)
         if (chip_sub_id < 2) {
-            if (wdt_config(rwnx_hw)) {
-                return -1;
+            ret = wdt_config(rwnx_hw);
+            if (ret) {
+                return rwnx_probe_err(ret);
             }
         }
-		if (start_from_bootrom(rwnx_hw))
-			return -1;
+		ret = start_from_bootrom(rwnx_hw);
+		if (ret)
+			return rwnx_probe_err(ret);
 #endif
 	}else if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81){
 		rwnx_plat_userconfig_load_8800d80(rwnx_hw);
@@ -8552,29 +8529,29 @@ static int rwnx_ic_rf_init(struct rwnx_hw *rwnx_hw){
 #endif
 	if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8801){
 		if ((ret = rwnx_send_txpwr_idx_req(rwnx_hw))) {
-			return -1;
+			return ret;
 		}
 
 		if ((ret = rwnx_send_txpwr_ofst_req(rwnx_hw))) {
-			return -1;
+			return ret;
 		}
 
 		if (testmode == 0) {
 			if ((ret = rwnx_send_rf_calib_req(rwnx_hw, &cfm)))
-				return -1;
+				return ret;
 		}
 
 	}else if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DC ||
 			rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DW){
 		if ((ret = aicwf_set_rf_config_8800dc(rwnx_hw, &cfm)))
-			return -1;
+			return ret;
 	}else if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81){
 		if ((ret = aicwf_set_rf_config_8800d80(rwnx_hw, &cfm)))
-			return -1;
+			return ret;
 	}else if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
 			rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D89X2){
 		if ((ret = aicwf_set_rf_config_8800d80x2(rwnx_hw, &cfm)))
-			return -1;
+			return ret;
 	}
 #ifdef CONFIG_5M10M
 	rwnx_send_vendor_hwconfig_req(rwnx_hw, hwconfig_id, param, NULL);
@@ -8609,7 +8586,7 @@ int rwnx_cfg80211_init(struct rwnx_plat *rwnx_plat, void **platform_data)
     struct rwnx_vif *vif;
     int i;
     u8 dflt_mac[ETH_ALEN] = { 0x88, 0x00, 0x33, 0x77, 0x10, 0x99};
-    struct mm_get_fw_version_cfm fw_version;
+    struct mm_get_fw_version_cfm fw_version = { 0 };
     u8_l mac_addr_efuse[ETH_ALEN];
     u8 mac_addr[ETH_ALEN];
 #ifndef USE_5G
@@ -8740,7 +8717,8 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
 	rwnx_hw->apmStaloss_wq = create_singlethread_workqueue("apmStaloss_wq");
 	if (!rwnx_hw->apmStaloss_wq) {
 		txrx_err("insufficient memory to create apmStaloss workqueue.\n");
-		goto err_cache;
+		ret = -ENOMEM;
+		goto err_workqueue;
 	}
 
     wiphy->mgmt_stypes = rwnx_default_mgmt_stypes;
@@ -8782,7 +8760,8 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
 	rwnx_hw->band_5g_support = set_start_cfm.is_5g_support;
 
         ret = rwnx_send_get_fw_version_req(rwnx_hw, &fw_version);
-        memcpy(wiphy->fw_version, fw_version.fw_version, fw_version.fw_version_len>32? 32 : fw_version.fw_version_len>32);
+        if (ret)
+            goto err_lmac_reqs;
     	AICWFDBG(LOGINFO, "Firmware Version: %s\r\n", fw_version.fw_version);
 
     wiphy->bands[NL80211_BAND_2GHZ] = &rwnx_band_2GHz;
@@ -9063,6 +9042,7 @@ err_lmac_reqs:
     destroy_workqueue(rwnx_hw->apmStaloss_wq);
     //rwnx_fw_trace_dump(rwnx_hw);
     rwnx_platform_off(rwnx_hw, NULL);
+err_workqueue:
     kmem_cache_destroy(rwnx_hw->sw_txhdr_cache);
 //err_platon:
 //err_config:
