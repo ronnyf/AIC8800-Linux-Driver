@@ -2337,8 +2337,8 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
         list_del_rcu(&rwnx_vif->list);
         spin_unlock_bh(&rwnx_hw->cb_lock);
         rwnx_hw->avail_idx_map |= BIT(rwnx_vif->drv_vif_index);
-        rwnx_vif->ndev = NULL;
         synchronize_rcu();
+        rwnx_vif->ndev = NULL;
         kfree(rwnx_vif);
         return 0;
     }
@@ -2364,6 +2364,7 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 #ifdef AICWF_RX_REORDER
     reord_purge_vif(rwnx_hw, rwnx_vif);
 #endif
+    synchronize_rcu();
     rwnx_hw->avail_idx_map |= BIT(rwnx_vif->drv_vif_index);
     rwnx_vif->ndev = NULL;
 
