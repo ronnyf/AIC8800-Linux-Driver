@@ -38,4 +38,12 @@ if grep -q '#if LINUX_VERSION_CODE > KERNEL_VERSION(6, 7, 0)' "$main"; then
 	fail "6.7.0 beacon guard excludes the boundary kernel"
 fi
 
+grep -q '(i < NX_NB_TID_PER_STA) ? nx_tid_prio\[i\]' "$(dirname "$tx")/rwnx_txq.h" \
+	|| fail "TXQ prio iteration reads past nx_tid_prio"
+fn rwnx_send_rftest_req "$msg" | awk '
+	/if \(argc > 30\)/ { state=1; next }
+	state && /rwnx_msg_free\(/ { ok=1 }
+	state && /return / { exit }
+	END { exit !ok }' || fail "rftest request leaked on argc overflow"
+
 echo "TX guard structural check ok"
