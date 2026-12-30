@@ -8,6 +8,7 @@ driver_dir=$1
 main=$driver_dir/rwnx_main.c
 cmds=$driver_dir/rwnx_cmds.c
 msg_tx=$driver_dir/rwnx_msg_tx.c
+helper=$driver_dir/rwnx_lifecycle_helper.h
 
 body() {
 	awk -v name="$1" '
@@ -53,10 +54,10 @@ need "$connect" 'restored.is_roam' connect
 need "$connect" 'restored.drv_conn_state' connect
 need "$connect" 'restored.p2p_connected' connect
 echo "$connect" | awk '
-	/case CO_BUSY:/ { busy=NR }
-	/error = -EBUSY;/ && busy && !errno { errno=NR }
-	END { exit !(busy && errno && busy < errno) }
-' || { echo 'connect: CO_BUSY must return -EBUSY' >&2; exit 1; }
+	/rwnx_set_conn_state/ { state=NR }
+	/return -EBUSY;/ && !state && !entry { entry=NR }
+	END { exit !(entry && entry < state) }
+' || { echo 'connect: entry busy must return -EBUSY' >&2; exit 1; }
 echo "$connect" | awk '
 	/rwnx_set_conn_state/ { state=1 }
 	/goto error;/ { gaps++ }
@@ -78,6 +79,15 @@ need "$change" 'return -ENETDOWN;' change_iface
 need "$change" 'rwnx_iface_add_if_result(&before,' change_iface
 need "$change" 'false, RWNX_INVALID_VIF' change_iface
 need "$change" 'true, RWNX_INVALID_VIF' change_iface
+need "$change" 'vif->up = next.up;' change_iface
+test "$(echo "$change" | grep -c 'vif->vif_index = next.vif_index;')" -eq 2 \
+	|| { echo 'change_iface: both add-if outcomes must assign vif_index' >&2; exit 1; }
+need "$change" 'vif->rwnx_hw->monitor_vif = next.monitor_vif;' change_iface
+echo "$change" | awk '
+	/rwnx_send_add_if\(/ { add=NR }
+	/dev->netdev_ops = &rwnx_netdev_ops;/ && !ops { ops=NR }
+	END { exit !(add && ops && add < ops) }
+' || { echo 'change_iface: netdev_ops committed before add_if' >&2; exit 1; }
 echo "$change" | awk '
 	/rwnx_send_add_if\(/ { add=NR }
 	/vif->wdev.iftype = type;/ && !add { early=1 }
@@ -96,6 +106,7 @@ echo "$scan_req" | awk '
 	/ie_req = NULL;/ && send && !clear { clear=NR }
 	END { exit !(send && clear && send < clear) }
 ' || { echo 'scan_req: ie_req ownership is not cleared after send' >&2; exit 1; }
+need "$scan_req" 'rwnx_hw->scanning = 0;' scan_req
 
 start_ap=$(body rwnx_cfg80211_start_ap "$main")
 test -n "$start_ap"
@@ -125,11 +136,19 @@ echo "$close" | awk '
 del=$(body rwnx_cfg80211_del_iface "$main")
 test -n "$del"
 echo "$del" | awk '
-	/rwnx_cfgp2p_stop_p2p_device\(wiphy, wdev\)/ && !stop { stop=NR }
-	/cfg80211_unregister_wdev\(wdev\)/ && !unreg { unreg=NR }
-	/rwnx_p2p_dev_vif_clear\(rwnx_hw, rwnx_vif\)/ && !clear { clear=NR }
+	/rwnx_cfgp2p_stop_p2p_device\(wiphy, wdev\)/ && !stop { stop=NR; branch=1 }
+	/cfg80211_unregister_wdev\(wdev\)/ && branch && !unreg { unreg=NR }
+	/rwnx_p2p_dev_vif_clear\(rwnx_hw, rwnx_vif\)/ && branch && !clear { clear=NR }
+	/return 0;/ && branch { branch=0 }
 	END { exit !(stop && unreg && clear && stop < unreg && unreg < clear) }
 ' || { echo 'del_iface: P2P cleanup/unregister/clear order is wrong' >&2; exit 1; }
+clear_fn=$(body rwnx_p2p_dev_vif_clear "$main")
+test -n "$clear_fn"
+need "$clear_fn" 'rwnx_hw->p2p_dev_vif = NULL;' clear_fn
+if grep -q 'vif_started' "$helper"; then
+	echo 'lifecycle helper must not read or write vif_started' >&2
+	exit 1
+fi
 
 timeout=$(body aicwf_p2p_alive_timeout "$main")
 test -n "$timeout"

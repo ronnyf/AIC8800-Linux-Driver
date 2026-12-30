@@ -29,7 +29,6 @@ struct rwnx_iface_state {
 	bool up;
 	int vif_index;
 	int monitor_vif;
-	int vif_started;
 };
 
 static inline struct rwnx_iface_state

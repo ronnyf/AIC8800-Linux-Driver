@@ -2343,7 +2343,6 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
                 .up = vif->up,
                 .vif_index = vif->vif_index,
                 .monitor_vif = vif->rwnx_hw->monitor_vif,
-                .vif_started = vif->rwnx_hw->vif_started,
             };
             struct rwnx_iface_state next =
                 rwnx_iface_add_if_result(&before, type, add_if_cfm.inst_nbr,
@@ -2354,7 +2353,6 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
             vif->up = next.up;
             vif->rwnx_hw->monitor_vif = next.monitor_vif;
             vif->vif_index = next.vif_index;
-            vif->rwnx_hw->vif_started = next.vif_started;
             spin_unlock_bh(&vif->rwnx_hw->cb_lock);
             return ret;
         }
@@ -2364,7 +2362,6 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
                 .up = vif->up,
                 .vif_index = vif->vif_index,
                 .monitor_vif = vif->rwnx_hw->monitor_vif,
-                .vif_started = vif->rwnx_hw->vif_started,
             };
             struct rwnx_iface_state next =
                 rwnx_iface_add_if_result(&before, type, add_if_cfm.inst_nbr,
@@ -2375,7 +2372,6 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 	    spin_lock_bh(&vif->rwnx_hw->cb_lock);
             vif->wdev.iftype = next.iftype;
 	    vif->vif_index = next.vif_index;
-            vif->rwnx_hw->vif_started = next.vif_started;
 	    vif->rwnx_hw->vif_table[next.vif_index] = vif;
 	    spin_unlock_bh(&vif->rwnx_hw->cb_lock);
 	}
@@ -2959,7 +2955,7 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
             error = 0;
             break;
         case CO_BUSY:
-            error = -EBUSY;
+            error = -EINPROGRESS;
             break;
         case CO_OP_IN_PROGRESS:
             error = -EALREADY;

@@ -26,8 +26,8 @@ TEST(RwnxConnectState, ErrorWithoutApDisconnectsAndRestoresFlags) {
 	EXPECT_EQ(0, restored.p2p_connected);
 }
 
-TEST(RwnxIfaceState, SuccessCommitsTypeAndIndexWithoutChangingCount) {
-	const rwnx_iface_state current = { 1, true, 4, 4, 2 };
+TEST(RwnxIfaceState, SuccessCommitsTypeAndIndex) {
+	const rwnx_iface_state current = { 1, true, 4, 4 };
 	const rwnx_iface_state next =
 		rwnx_iface_add_if_result(&current, 7, 9, true, 255);
 
@@ -35,11 +35,10 @@ TEST(RwnxIfaceState, SuccessCommitsTypeAndIndexWithoutChangingCount) {
 	EXPECT_TRUE(next.up);
 	EXPECT_EQ(9, next.vif_index);
 	EXPECT_EQ(4, next.monitor_vif);
-	EXPECT_EQ(2, next.vif_started);
 }
 
 TEST(RwnxIfaceState, FailureRestoresTypeAndInvalidatesVif) {
-	const rwnx_iface_state current = { 1, true, 4, 4, 2 };
+	const rwnx_iface_state current = { 1, true, 4, 4 };
 	const rwnx_iface_state next =
 		rwnx_iface_add_if_result(&current, 7, 9, false, 255);
 
@@ -47,11 +46,10 @@ TEST(RwnxIfaceState, FailureRestoresTypeAndInvalidatesVif) {
 	EXPECT_FALSE(next.up);
 	EXPECT_EQ(255, next.vif_index);
 	EXPECT_EQ(255, next.monitor_vif);
-	EXPECT_EQ(2, next.vif_started);
 }
 
 TEST(RwnxIfaceState, FailurePreservesAnUnrelatedMonitor) {
-	const rwnx_iface_state current = { 1, true, 4, 5, 2 };
+	const rwnx_iface_state current = { 1, true, 4, 5 };
 	const rwnx_iface_state next =
 		rwnx_iface_add_if_result(&current, 7, 9, false, 255);
 
