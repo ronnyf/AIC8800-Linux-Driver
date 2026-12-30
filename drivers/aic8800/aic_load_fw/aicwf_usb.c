@@ -26,6 +26,7 @@
 #include "aicwf_debug.h"
 #include "aic_compat_8800d80.h"
 #include "aic_compat_8800d80x2.h"
+#include "aicwf_probe.h"
 
 #define JUMP_TABLE_BASE   0x161928
 #define JUMP_TABLE_OFFSET(i) ((u32)(JUMP_TABLE_BASE+(i)*4))
@@ -1293,47 +1294,6 @@ static int bt_config(struct aic_usb_dev *usb_dev)
 }
 #endif
 
-static int get_paring_ids(char *c_paringids, uint32_t *i_paringids){
-	int i = 0;
-	int len = strlen(c_paringids);
-	int paring_id_num = 0;
-	char temp_paring_id[5];
-
-//get paring_id_num
-	for(i = 4; i < len; i += 5){
-		if(c_paringids[i] == ','){
-			paring_id_num++;
-		}else if(c_paringids[i] == 0x00){
-			break;
-		}else{
-			paring_id_num = 0;
-			break;
-		}
-	}
-
-	if(paring_id_num == 0 && len == 0){
-		AICWFDBG(LOGINFO, "%s paring_id_num:%d \r\n", __func__, paring_id_num);
-		return 0;
-	}else{
-		paring_id_num++;
-	}
-
-	if (paring_id_num > 8)
-		paring_id_num = 8;
-
-//parsing paring_id
-	for(i = 0; i < paring_id_num; i++){
-		memset(temp_paring_id, 0, 5);
-		temp_paring_id[0] = c_paringids[(i * 5)];
-		temp_paring_id[1] = c_paringids[(i * 5) + 1];
-		temp_paring_id[2] = c_paringids[(i * 5) + 2];
-		temp_paring_id[3] = c_paringids[(i * 5) + 3];
-		i_paringids[i] = rwnx_atoli(temp_paring_id);
-	}
-
-	return paring_id_num;
-}
-
 static int aicloadfw_chipmatch(struct aic_usb_dev *usb_dev, u16 vid, u16 pid){
 
     if(pid == USB_DEVICE_ID_AIC){
@@ -1438,13 +1398,14 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
             rwnx_send_dbg_start_app_req(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR, HOST_START_APP_AUTO);
 #endif
 #if 1
-            paring_ids = (uint32_t*)kmalloc(sizeof(uint32_t) * 8, GFP_KERNEL);
+            paring_ids = (uint32_t*)kmalloc(sizeof(uint32_t) * AICWF_PAIRING_IDS_MAX, GFP_KERNEL);
             if (!paring_ids)
                 return -ENOMEM;
             rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR, FW_BLE_SCAN_WAKEUP_NAME);
             rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF00, 0x53454C42);//magic_num
             rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF04, ble_scan_wakeup_reboot_time);//reboot time
-            paring_id_num = get_paring_ids(paringid, paring_ids);
+            paring_id_num = aicwf_parse_pairing_ids(paringid, paring_ids,
+							 AICWF_PAIRING_IDS_MAX);
             for(i = 0; i < paring_id_num; i++){
                 AICWFDBG(LOGINFO, "paring_ids[%d]:0x%X \r\n", i, paring_ids[i]);
                 rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF08 + (4 * i), paring_ids[i]);
@@ -1698,7 +1659,7 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
 	    id->idProduct == USB_DEVICE_ID_AIC_8800D41 ||
 	    id->idProduct == USB_DEVICE_ID_AIC_8800D81X2 ||
 	    id->idProduct == USB_DEVICE_ID_AIC_8800D89X2)){
-		return -1;
+		return -ENODEV;
 	}
 
     usb_dev = kzalloc(sizeof(struct aic_usb_dev), GFP_ATOMIC);
@@ -1750,6 +1711,8 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     }
     usb_dev->rx_priv = rx_priv;
 
+    aic_bt_platform_init(usb_dev);
+
     ret = aicwf_bus_init(0, dev);
     if (ret < 0) {
         usb_err("aicwf_bus_init err %d\n", ret);
@@ -1761,8 +1724,6 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
         usb_err("aicwf_bus_start err %d\n", ret);
         goto out_free_bus;
     }
-
-    aic_bt_platform_init(usb_dev);
 
     if ((usb->speed != USB_SPEED_HIGH) && (usb->speed != USB_SPEED_SUPER)) {
         AICWFDBG(LOGINFO, "Aic USB device detected speed = %d\n", usb->speed);
@@ -1785,9 +1746,9 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
         goto out_free_bus;
     }
 
-    if (aicfw_download_fw(usb_dev)){
+    ret = aicfw_download_fw(usb_dev);
+    if (ret)
         goto out_free_bus;
-    }
     
     usb_dev->app_cmp = true;
 	fw_loaded = 1;
@@ -1795,8 +1756,9 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     return 0;
 
 out_free_bus:
-	if (ret >= 0)
-		ret = -EIO;
+	ret = aicwf_probe_errno(ret,
+		testmode == FW_BLE_SCAN_WAKEUP_MODE ||
+		testmode == FW_BLE_SCAN_AD_FILTER_MODE);
 	aicwf_bus_deinit(dev);
 	aicwf_usb_deinit(usb_dev);
 	if (usb_dev->rx_priv) {
