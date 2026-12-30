@@ -53,7 +53,7 @@ Needs headers for the running kernel. Compiler (gcc or clang) is matched to the 
 git clone https://github.com/ronnyf/AIC8800-Linux-Driver.git
 cd AIC8800-Linux-Driver
 make -C drivers/aic8800
-sudo make -C drivers/aic8800 install   # modules, firmware, udev rules
+sudo make -C drivers/aic8800 install   # modules, firmware, udev rules; `uninstall` reverts
 sudo modprobe aic_load_fw
 sudo modprobe aic8800_fdrv
 ip link

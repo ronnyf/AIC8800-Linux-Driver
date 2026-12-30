@@ -46,22 +46,22 @@ install_firmware:
 	@echo "Installing firmware to $(FIRMWARE_DEST)..."
 	@if [ ! -d "$(FIRMWARE_DEST)" ]; then \
 		echo "Creating $(FIRMWARE_DEST)"; \
-		sudo mkdir -p $(FIRMWARE_DEST); \
+		mkdir -p $(FIRMWARE_DEST); \
 	fi
-	sudo cp -rf $(FIRMWARE_PATH)/* $(FIRMWARE_DEST)
+	cp -rf $(FIRMWARE_PATH)/* $(FIRMWARE_DEST)
 
 install_rules:
 	@test -f $(UDEV_RULES_SRC) || { echo "ERROR: Udev rules file $(UDEV_RULES_SRC) not found" >&2; exit 1; }
 	@echo "Installing udev rules to $(UDEV_RULES_DEST)..."
-	sudo cp $(UDEV_RULES_SRC) $(UDEV_RULES_DEST)/
-	sudo udevadm trigger
-	sudo udevadm control --reload
+	cp $(UDEV_RULES_SRC) $(UDEV_RULES_DEST)/
+	udevadm trigger
+	udevadm control --reload
 
 install_modules:
-	sudo mkdir -p $(MODDESTDIR)
-	sudo install -p -m 644 aic_load_fw/aic_load_fw.ko  $(MODDESTDIR)/
-	sudo install -p -m 644 aic8800_fdrv/aic8800_fdrv.ko  $(MODDESTDIR)/
-	sudo /sbin/depmod -a ${KVER}
+	mkdir -p $(MODDESTDIR)
+	install -p -m 644 aic_load_fw/aic_load_fw.ko  $(MODDESTDIR)/
+	install -p -m 644 aic8800_fdrv/aic8800_fdrv.ko  $(MODDESTDIR)/
+	/sbin/depmod -a ${KVER}
 
 install: install_firmware install_rules install_modules
 	@echo "All components installed successfully!"
@@ -69,17 +69,17 @@ install: install_firmware install_rules install_modules
 uninstall_firmware:
 	@test -d $(FIRMWARE_DEST) || { echo "WARNING: Firmware $(FIRMWARE_DEST) not found, skipping" >&2; } || true
 	@echo "Uninstalling firmware from $(FIRMWARE_DEST)..."
-	sudo rm -rf $(FIRMWARE_DEST)
+	rm -rf $(FIRMWARE_DEST)
 
 uninstall_rules:
 	@test -f $(UDEV_RULES_DEST)/aic.rules || { echo "WARNING: Udev rules $(UDEV_RULES_DEST)/aic.rules not found, skipping" >&2; } || true
 	@echo "Uninstalling udev rules from $(UDEV_RULES_DEST)..."
-	sudo rm $(UDEV_RULES_DEST)/aic.rules
+	rm $(UDEV_RULES_DEST)/aic.rules
 
 uninstall_modules:
-	sudo rm -rfv $(MODDESTDIR)/aic_load_fw.ko
-	sudo rm -rfv $(MODDESTDIR)/aic8800_fdrv.ko
-	sudo /sbin/depmod -a ${KVER}
+	rm -rfv $(MODDESTDIR)/aic_load_fw.ko
+	rm -rfv $(MODDESTDIR)/aic8800_fdrv.ko
+	/sbin/depmod -a ${KVER}
 
 uninstall: uninstall_firmware uninstall_rules uninstall_modules
 	@echo "All components uninstalled successfully!"

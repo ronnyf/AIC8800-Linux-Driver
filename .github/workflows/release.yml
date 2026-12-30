@@ -80,7 +80,6 @@ jobs:
           cp -r drivers/aic8800/aic_load_fw  "_stage/${PKGDIR}/drivers/aic8800/"
           cp -r drivers/aic8800/aic8800_fdrv "_stage/${PKGDIR}/drivers/aic8800/"
           cp    drivers/aic8800/Makefile     "_stage/${PKGDIR}/drivers/aic8800/"
-          cp    drivers/aic8800/Kconfig      "_stage/${PKGDIR}/drivers/aic8800/"
           cp -r fw/aic8800D80                "_stage/${PKGDIR}/fw/"
           cp    tools/aic.rules              "_stage/${PKGDIR}/tools/"
           cp    dkms.conf                    "_stage/${PKGDIR}/"
