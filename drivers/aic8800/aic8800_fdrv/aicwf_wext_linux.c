@@ -12,6 +12,7 @@
 #include "aicwf_debug.h"
 #include "rwnx_msg_tx.h"
 #include "aicwf_wext_linux.h"
+#include "aicwf_wext_linux_helper.h"
 #include "rwnx_defs.h"
 
 #define WLAN_CAPABILITY_ESS		(1<<0)
@@ -122,9 +123,10 @@ static struct iw_statistics *aicwf_get_wireless_stats(struct net_device *dev)
 
 	if(rwnx_vif->sta.ap){
 		sta = rwnx_vif->sta.ap;
-		rwnx_send_get_sta_info_req(rwnx_hw, sta->sta_idx, &cfm);
+		if (!rwnx_send_get_sta_info_req(rwnx_hw, sta->sta_idx, &cfm)) {
 			rate_info = (union rwnx_rate_ctrl_info *)&cfm.rate_info;
 			tmp_level = cfm.rssi;
+		}
 	}
 
 
@@ -827,6 +829,9 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
 	msleep(150);
     }
 
+	if (rwnx_hw->scan_request && rwnx_hw->scan_request->wdev)
+		return -EBUSY;
+
 	/* unread results of a previous scan would shadow fresh ones (BSSID dedup) */
 	aicwf_wext_scanre_drain(rwnx_hw);
 	rwnx_hw->wext_scan = 1;
@@ -990,8 +995,8 @@ static int aicwf_get_rate(struct net_device *dev,
 			case FORMATMOD_NON_HT:
 			case FORMATMOD_NON_HT_DUP_OFDM:
 				//get bg mode datarate
-				if ((unsigned int)rate_info->mcsIndexTx >=
-				    ARRAY_SIZE(tx_legrates_lut_rate))
+				if (!aicwf_rate_table_index_valid(rate_info->mcsIndexTx,
+						ARRAY_SIZE(tx_legrates_lut_rate)))
 					return -EINVAL;
 				max_rate = tx_legrates_lut_rate[rate_info->mcsIndexTx]/10;
 				break;
@@ -999,10 +1004,10 @@ static int aicwf_get_rate(struct net_device *dev,
 			case FORMATMOD_HT_GF:
 			case FORMATMOD_VHT:
 				//get bg mode MCS index
-				if ((unsigned int)rate_info->bwTx >=
-				    ARRAY_SIZE(VHT_MCS_DATA_RATE) ||
-				    (unsigned int)rate_info->mcsIndexTx >=
-				    ARRAY_SIZE(VHT_MCS_DATA_RATE[0][0]))
+				if (!aicwf_rate_table_2d_index_valid(rate_info->bwTx,
+						rate_info->mcsIndexTx,
+						ARRAY_SIZE(VHT_MCS_DATA_RATE),
+						ARRAY_SIZE(VHT_MCS_DATA_RATE[0][0])))
 					return -EINVAL;
 				max_rate = VHT_MCS_DATA_RATE[rate_info->bwTx][1][rate_info->mcsIndexTx]/2;
 				break;
@@ -1010,10 +1015,10 @@ static int aicwf_get_rate(struct net_device *dev,
 			case FORMATMOD_HE_SU:
 			case FORMATMOD_HE_ER:
 				//get bg mode MCS index
-				if ((unsigned int)rate_info->bwTx >=
-				    ARRAY_SIZE(HE_MCS_DATA_RATE) ||
-				    (unsigned int)rate_info->mcsIndexTx >=
-				    ARRAY_SIZE(HE_MCS_DATA_RATE[0]))
+				if (!aicwf_rate_table_2d_index_valid(rate_info->bwTx,
+						rate_info->mcsIndexTx,
+						ARRAY_SIZE(HE_MCS_DATA_RATE),
+						ARRAY_SIZE(HE_MCS_DATA_RATE[0])))
 					return -EINVAL;
 				max_rate = HE_MCS_DATA_RATE[rate_info->bwTx][rate_info->mcsIndexTx];
 				break;
