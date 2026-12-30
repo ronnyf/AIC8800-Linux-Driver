@@ -2,6 +2,11 @@
 #define _AIC_PATCH_INFO_H_
 
 #include <linux/types.h>
+#ifdef __KERNEL__
+#include <linux/errno.h>
+#else
+#include <errno.h>
+#endif
 
 #define AICBT_PT_TAG          "AICBT_PT_TAG"
 #define AICBT_PT_INF          0x0
@@ -50,6 +55,18 @@ struct aicbt_patch_info_t {
 int aicbt_patch_btm_mode_len_valid(uint32_t len);
 int aicbt_patch_table_load_entries(struct aicbt_patch_table *head,
 				   const struct aicbt_patch_load_ops *ops);
+int aicbt_patch_table_cleanup(struct aicbt_patch_table **head, int ret,
+			      void (*free_fn)(struct aicbt_patch_table *head));
+
+static inline int aicbt_ble_wakeup_alloc_result(const void *ptr)
+{
+	return ptr ? 0 : -ENOMEM;
+}
+
+static inline unsigned int aicbt_ble_wakeup_word_count(unsigned int size)
+{
+	return size / 4;
+}
 int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t);
 
 #endif /* _AIC_PATCH_INFO_H_ */

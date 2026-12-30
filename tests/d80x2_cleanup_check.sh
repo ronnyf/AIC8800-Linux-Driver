@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+loadfw=$1
+d80x2=$loadfw/aic_compat_8800d80x2.c
+d80=$loadfw/aic_compat_8800d80.c
+
+fn() {
+	awk -v f="$1" '$0 ~ "^(static )?[a-z].* " f "\\(" && !/;/ {p=1} p {print} p && /^}/ {exit}' "$2" |
+		sed -e 's://.*$::' -e 's:/\*.*\*/::g'
+}
+
+fail() { echo "$*" >&2; exit 1; }
+
+body=$(fn aicfw_download_fw_8800d80x2 "$d80x2")
+echo "$body" | grep -q 'return aicbt_patch_table_cleanup(&head, ret, aicbt_d80x2_free_cb);' \
+	|| fail 'D80X2 does not use the cleanup helper'
+echo "$body" | awk '
+	/aicbt_patch_table_load\(usb_dev, head\)/ {
+		loads++
+		getline
+		if ($0 !~ /head = NULL;/) bad=1
+	}
+	END { exit bad || loads != 4 }
+' || fail 'patch-table load must clear head after consumption'
+
+for f in "$d80x2" "$d80"; do
+	grep -q 'aicbt_ble_wakeup_alloc_result(wakeup_param)' "$f" \
+		|| fail "$f: BLE allocation check is not using the helper"
+	grep -q 'aicbt_ble_wakeup_word_count(sizeof(struct ble_wakeup_param_t))' "$f" \
+		|| fail "$f: BLE write bound is not using the helper"
+	if grep -q 'ble_wakeup_param_t)/4 *+ *1' "$f"; then
+		fail "$f: BLE write bound still reads one word past the buffer"
+	fi
+done
+
+echo 'D80/D80X2 cleanup and BLE checks ok'
