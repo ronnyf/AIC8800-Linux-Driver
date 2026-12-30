@@ -48,7 +48,7 @@ static int rwnx_freq_to_idx(struct rwnx_hw *rwnx_hw, int freq)
         }
     }
 
-    BUG_ON(1);
+    return -1;
 
 exit:
     // Channel has been found, return the index
@@ -975,7 +975,8 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
         u8 txq_status;
         struct cfg80211_chan_def chandef;
 
-        if (!rwnx_sta_idx_valid(rwnx_hw, ind->ap_idx)) {
+        if (!rwnx_sta_idx_valid(rwnx_hw, ind->ap_idx) ||
+            ind->width > PHY_CHNL_BW_80P80) {
             AICWFDBG(LOGERROR, "%s invalid AP index %d\r\n", __func__, ind->ap_idx);
             return 0;
         }
@@ -1671,8 +1672,7 @@ void rwnx_rx_handle_msg(struct rwnx_hw *rwnx_hw, struct ipc_e2a_msg *msg)
 
     if (task >= ARRAY_SIZE(msg_hdlrs) ||
         !msg_hdlrs[task].handlers ||
-        index >= msg_hdlrs[task].count ||
-        !msg_hdlrs[task].handlers[index])
+        index >= msg_hdlrs[task].count)
         return;
 
     rwnx_hw->cmd_mgr->msgind(rwnx_hw->cmd_mgr, msg,

@@ -589,6 +589,7 @@ int rwnx_send_add_if(struct rwnx_hw *rwnx_hw, const unsigned char *mac,
                      enum nl80211_iftype iftype, bool p2p, struct mm_add_if_cfm *cfm)
 {
     struct mm_add_if_req *add_if_req_param;
+    int ret;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
@@ -638,7 +639,10 @@ int rwnx_send_add_if(struct rwnx_hw *rwnx_hw, const unsigned char *mac,
 
 
     /* Send the ADD_IF_REQ message to LMAC FW */
-    return rwnx_send_msg(rwnx_hw, add_if_req_param, 1, MM_ADD_IF_CFM, cfm);
+    ret = rwnx_send_msg(rwnx_hw, add_if_req_param, 1, MM_ADD_IF_CFM, cfm);
+    if (!ret && !rwnx_vif_idx_valid(rwnx_hw, cfm->inst_nbr))
+        return -EIO;
+    return ret;
 }
 
 int rwnx_send_remove_if(struct rwnx_hw *rwnx_hw, u8 vif_index, bool defer)
@@ -3265,6 +3269,7 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
                          const u8 *mac, u8 inst_nbr, struct me_sta_add_cfm *cfm)
 {
     struct me_sta_add_req *req;
+    int ret;
 
 #if LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION
     struct link_station_parameters *link_sta_params = &params->link_sta_params;
@@ -3430,7 +3435,10 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
     }
 
     /* Send the ME_STA_ADD_REQ message to LMAC FW */
-    return rwnx_send_msg(rwnx_hw, req, 1, ME_STA_ADD_CFM, cfm);
+    ret = rwnx_send_msg(rwnx_hw, req, 1, ME_STA_ADD_CFM, cfm);
+    if (!ret && !rwnx_sta_idx_valid(rwnx_hw, cfm->sta_idx))
+        return -EIO;
+    return ret;
 }
 
 int rwnx_send_me_sta_del(struct rwnx_hw *rwnx_hw, u8 sta_idx, bool tdls_sta)
