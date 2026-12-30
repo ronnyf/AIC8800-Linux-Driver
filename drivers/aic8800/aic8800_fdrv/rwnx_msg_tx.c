@@ -639,6 +639,7 @@ int rwnx_send_add_if(struct rwnx_hw *rwnx_hw, const unsigned char *mac,
 
 
     /* Send the ADD_IF_REQ message to LMAC FW */
+    cfm->inst_nbr = RWNX_INVALID_VIF;
     ret = rwnx_send_msg(rwnx_hw, add_if_req_param, 1, MM_ADD_IF_CFM, cfm);
     if (!ret && !rwnx_vif_idx_valid(rwnx_hw, cfm->inst_nbr))
         return -EIO;
@@ -3435,6 +3436,7 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
     }
 
     /* Send the ME_STA_ADD_REQ message to LMAC FW */
+    cfm->sta_idx = RWNX_INVALID_STA;
     ret = rwnx_send_msg(rwnx_hw, req, 1, ME_STA_ADD_CFM, cfm);
     if (!ret && !rwnx_sta_idx_valid(rwnx_hw, cfm->sta_idx))
         return -EIO;
