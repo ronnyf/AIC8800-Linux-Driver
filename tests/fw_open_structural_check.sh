@@ -8,6 +8,8 @@ drivers=$1; header=$2
 if grep -rnE 'aicwf_fw_open[[:space:]]*\(' "$drivers" --include='*.c' --include='*.h'; then
 	echo "aicwf_fw_open still present" >&2; exit 1
 fi
+count=$(grep -R -E 'aic_fw_filp_open[[:space:]]*\(' "$drivers" --include='*.c' | wc -l)
+test "$count" -eq 8 || { echo "expected 8 shared firmware-open calls, got $count" >&2; exit 1; }
 for f in $(grep -rlw filp_open "$drivers" --include='*.c'); do
 	awk -v f="$f" '/filp_open\(/ && prev !~ /scoped_with_init_fs\(\)/ {print f":"NR": unguarded filp_open"; bad=1} {prev=$0} END{exit bad}' "$f"
 done
