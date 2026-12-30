@@ -19,6 +19,7 @@
 #include "rwnx_debugfs.h"
 #include "rwnx_main.h"
 #include "aic_priv_cmd.h"
+#include "rwnx_cs_info.h"
 #include "aicwf_compat_8800dc.h"
 #include "aicwf_compat_8800d80.h"
 #include "aicwf_compat_8800d80x2.h"
@@ -1686,11 +1687,7 @@ int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val)
     struct rx_vector_2 *rx_vect2;
     struct rwnx_chanctx *ctxt;
 
-	/* AP_VLAN shares the vif union with AP; ap.sta_list aliases
-	 * ap_vlan.sta_4a (NULL), so the walk below would dereference
-	 * a NULL-based list head. */
-	if (RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_MONITOR ||
-	    RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_AP_VLAN)
+	if (!rwnx_cs_info_iftype_ok(RWNX_VIF_TYPE(vif)))
 		return -EINVAL;
 	else if ((RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_STATION) ||
 			 (RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_P2P_CLIENT)) {

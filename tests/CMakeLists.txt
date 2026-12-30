@@ -111,3 +111,13 @@ add_test(NAME reorder_structural_check
 add_test(NAME bus_thread_sleep_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/bus_thread_sleep_check.sh
 		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic8800_fdrv/aicwf_usb.c)
+
+add_executable(cs_info_test cs_info_test.cc)
+target_include_directories(cs_info_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(cs_info_test PRIVATE GTest::gtest_main)
+add_test(NAME cs_info_test COMMAND cs_info_test)
+
+add_test(NAME install_order_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/install_order_check.sh
+		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800)
