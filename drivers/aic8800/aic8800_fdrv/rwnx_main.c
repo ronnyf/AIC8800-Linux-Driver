@@ -1244,6 +1244,7 @@ static int rwnx_close(struct net_device *dev)
     int ret = 0;
     int waiting_counter = 20;
     int test_counter = 0;
+    bool fw_vif = rwnx_vif->vif_index != RWNX_INVALID_VIF;
 #if defined(AICWF_USB_SUPPORT)
     struct aic_usb_dev *usbdev = NULL;
     bus_if = dev_get_drvdata(rwnx_hw->dev);
@@ -1335,7 +1336,8 @@ static int rwnx_close(struct net_device *dev)
 			if (rwnx_vif->is_p2p_vif)
 				rwnx_hw->is_p2p_alive = 0;
 #endif
-    		rwnx_send_remove_if(rwnx_hw, rwnx_vif->vif_index, false);
+		if (fw_vif)
+			rwnx_send_remove_if(rwnx_hw, rwnx_vif->vif_index, false);
 #ifdef CONFIG_USE_P2P0
         }
 #endif
@@ -1382,7 +1384,8 @@ static int rwnx_close(struct net_device *dev)
 	}
 
 
-    rwnx_hw->vif_table[rwnx_vif->vif_index] = NULL;
+    if (fw_vif)
+        rwnx_hw->vif_table[rwnx_vif->vif_index] = NULL;
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
     rwnx_chanctx_unlink(rwnx_vif);
@@ -1784,12 +1787,11 @@ static void aicwf_p2p_alive_timeout(struct timer_list *t)
     struct rwnx_vif *rwnx_vif1, *tmp;
     u8_l p2p = 0;
     #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-    rwnx_vif = (struct rwnx_vif *)data;
-    rwnx_hw = rwnx_vif->rwnx_hw;
+    rwnx_hw = (struct rwnx_hw *)data;
     #else
     rwnx_hw = from_timer(rwnx_hw, t, p2p_alive_timer);
-    rwnx_vif = rwnx_hw->p2p_dev_vif;
     #endif
+    rwnx_vif = rwnx_hw->p2p_dev_vif;
 
 	//printk("%s enter %d \r\n", __func__, atomic_read(&rwnx_hw->p2p_alive_timer_count));
 
@@ -1827,6 +1829,8 @@ static void aicwf_p2p_alive_timeout(struct timer_list *t)
         atomic_set(&rwnx_hw->p2p_alive_timer_count, 0);
 
     rwnx_hw->is_p2p_alive = 0;
+    if (!rwnx_vif || !rwnx_vif->up)
+        return;
     rwnx_send_remove_if(rwnx_hw, rwnx_vif->vif_index, true);
 
      /* Ensure that we won't process disconnect ind */
@@ -2156,6 +2160,16 @@ static struct wireless_dev *rwnx_cfg80211_add_iface(struct wiphy *wiphy,
     }
 }
 
+/* after unregister so stop_p2p_device sees vif; NULL before sync so late callback bails */
+static void rwnx_p2p_dev_vif_clear(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif)
+{
+	if (rwnx_vif != rwnx_hw->p2p_dev_vif)
+		return;
+	rwnx_hw->p2p_dev_vif = NULL;
+	del_timer_sync(&rwnx_hw->p2p_alive_timer);
+	rwnx_hw->is_p2p_alive = 0;
+}
+
 /**
  * @del_virtual_intf: remove the virtual interface
  */
@@ -2173,12 +2187,6 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 
 	AICWFDBG(LOGINFO, "del_iface: %p, %x\n",wdev, wdev->address[5]);
 
-	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
-		if (timer_pending(&rwnx_hw->p2p_alive_timer))
-			del_timer_sync(&rwnx_hw->p2p_alive_timer);
-		rwnx_hw->p2p_dev_vif = NULL;
-	}
-
     if (!dev || !rwnx_vif->ndev) {
 #if 0
 	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
@@ -2194,6 +2202,7 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
         reord_purge_vif(rwnx_hw, rwnx_vif);
 #endif
         cfg80211_unregister_wdev(wdev);
+        rwnx_p2p_dev_vif_clear(rwnx_hw, rwnx_vif);
         spin_lock_bh(&rwnx_hw->cb_lock);
         list_del_rcu(&rwnx_vif->list);
         spin_unlock_bh(&rwnx_hw->cb_lock);
@@ -2217,6 +2226,7 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 #endif
 
     }
+    rwnx_p2p_dev_vif_clear(rwnx_hw, rwnx_vif);
 
     spin_lock_bh(&rwnx_hw->cb_lock);
     rwnx_vif->up = false;
@@ -2326,7 +2336,6 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
             vif->wdev.iftype = old_type;
             spin_lock_bh(&vif->rwnx_hw->cb_lock);
             vif->up = false;
-            vif->rwnx_hw->vif_started--;
             vif->vif_index = RWNX_INVALID_VIF;
             spin_unlock_bh(&vif->rwnx_hw->cb_lock);
             return ret;
@@ -2451,9 +2460,7 @@ static void rwnx_cfgp2p_stop_p2p_device(struct wiphy *wiphy, struct wireless_dev
 
 	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
 		rwnx_hw->is_p2p_alive = 0;
-		if (timer_pending(&rwnx_hw->p2p_alive_timer)) {
-			del_timer_sync(&rwnx_hw->p2p_alive_timer);
-		}
+		del_timer_sync(&rwnx_hw->p2p_alive_timer);
 		if (rwnx_vif->up) {
 			rwnx_send_remove_if(rwnx_hw, rwnx_vif->vif_index, true);
 			/* Ensure that we won't process disconnect ind */
@@ -8684,6 +8691,14 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
 
     aicwf_vendor_init(wiphy);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
+    init_timer(&rwnx_hw->p2p_alive_timer);
+    rwnx_hw->p2p_alive_timer.data = (unsigned long)rwnx_hw;
+    rwnx_hw->p2p_alive_timer.function = aicwf_p2p_alive_timeout;
+#else
+    timer_setup(&rwnx_hw->p2p_alive_timer, aicwf_p2p_alive_timeout, 0);
+#endif
+
     if ((ret = wiphy_register(wiphy))) {
         wiphy_err(wiphy, "Could not register wiphy device\n");
         goto err_register_wiphy;
@@ -8721,14 +8736,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
         ret = -ENOMEM;
         goto err_add_interface;
     }
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-    init_timer(&rwnx_hw->p2p_alive_timer);
-    rwnx_hw->p2p_alive_timer.data = (unsigned long)vif;
-    rwnx_hw->p2p_alive_timer.function = aicwf_p2p_alive_timeout;
-#else
-    timer_setup(&rwnx_hw->p2p_alive_timer, aicwf_p2p_alive_timeout, 0);
-#endif
 
 #if 0
     wiphy_info(wiphy, "New interface create %s", vif->ndev->name);
@@ -8842,13 +8849,12 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 	flush_workqueue(rwnx_hw->apmStaloss_wq);
 	destroy_workqueue(rwnx_hw->apmStaloss_wq);
 
-    if (timer_pending(&rwnx_hw->p2p_alive_timer))
-        del_timer_sync(&rwnx_hw->p2p_alive_timer);
     rwnx_wdev_unregister(rwnx_hw);
 	if(rwnx_hw->wiphy){
 		AICWFDBG(LOGINFO, "%s wiphy_unregister \r\n", __func__);
     	wiphy_unregister(rwnx_hw->wiphy);
 	}
+    del_timer_sync(&rwnx_hw->p2p_alive_timer);
 
 #ifdef AICWF_USB_SUPPORT
     /* last fw reply was above; rmmod gets here with RX still live */
