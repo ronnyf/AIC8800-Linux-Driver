@@ -8,7 +8,6 @@
 #include "aicwf_debug.h"
 
 
-#define DRV_CONFIG_FW_NAME             "fw.bin"
 #define DRV_DESCRIPTION  "AIC BLUETOOTH"
 #define DRV_COPYRIGHT    "Copyright(c) 2015-2020 AICSemi"
 #define DRV_AUTHOR       "AICSemi"
@@ -70,7 +69,6 @@ MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
 MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
 #endif
 
-MODULE_FIRMWARE(DRV_CONFIG_FW_NAME);
 MODULE_DESCRIPTION(DRV_DESCRIPTION);
 MODULE_VERSION(DRV_VERS_MOD);
 MODULE_AUTHOR(DRV_COPYRIGHT " " DRV_AUTHOR);
