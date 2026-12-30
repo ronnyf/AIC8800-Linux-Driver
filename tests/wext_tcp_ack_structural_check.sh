@@ -51,6 +51,11 @@ echo "$set_scan" | grep -q 'if (!request)' \
 echo "$set_scan" | grep -q 'request->ssids = NULL;' \
 	|| { echo "WEXT scan request SSIDs are not initialized" >&2; exit 1; }
 echo "$set_scan" | awk '
+	/rwnx_send_scanu_req/ { send=NR }
+	/goto err_free_request;/ && send && !cleanup { cleanup=NR }
+	END { exit !(send && cleanup && send < cleanup) }
+' || { echo "WEXT scan send error does not use cleanup" >&2; exit 1; }
+echo "$set_scan" | awk '
 	/err_free_request:/ { err=NR }
 	/kfree\(request->ssids\)/ { ssids=NR }
 	/vfree\(request\)/ { release=NR }
