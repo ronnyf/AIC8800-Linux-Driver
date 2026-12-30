@@ -73,9 +73,6 @@ int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_
 	head_t->len = patch_info->info_len;
         AICWFDBG(LOGDEBUG, "%s memcpy_len:%d \r\n", __func__, memcpy_len);   
 
-        if (patch_info->info_len == 0)
-            return 0;
-       
         memcpy(((patch_info_array) + sizeof(patch_info->info_len)), 
             head_t->data, 
             memcpy_len * sizeof(uint32_t) * 2);

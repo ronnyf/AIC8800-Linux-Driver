@@ -32,6 +32,27 @@ TEST(PatchInfo, BtmModeLengthBound) {
 	EXPECT_EQ(0, aicbt_patch_btm_mode_len_valid(9));
 }
 
+TEST(PatchInfo, RejectsNullArguments) {
+	struct aicbt_patch_info_t info = {};
+	struct aicbt_patch_table table = {};
+
+	EXPECT_EQ(-EINVAL, aicbt_patch_info_unpack(nullptr, &table));
+	EXPECT_EQ(-EINVAL, aicbt_patch_info_unpack(&info, nullptr));
+}
+
+TEST(PatchInfo, ShortInfEntry) {
+	uint32_t data[8] = {};
+	struct aicbt_patch_table table = {};
+	struct aicbt_patch_info_t info = {};
+
+	table.type = AICBT_PT_INF;
+	table.data = data;
+	table.len = 4;
+	EXPECT_EQ(0, aicbt_patch_info_unpack(&info, &table));
+	EXPECT_EQ(4, info.info_len);
+	EXPECT_EQ(0, info.ext_patch_nb);
+}
+
 TEST(PatchInfo, RejectsEmpty) {
 	struct aicbt_patch_table t = {};
 	struct aicbt_patch_info_t info = {};
