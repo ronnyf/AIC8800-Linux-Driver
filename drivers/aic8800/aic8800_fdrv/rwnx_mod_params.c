@@ -441,11 +441,9 @@ static int rwnx_check_fw_hw_feature(struct rwnx_hw *rwnx_hw,
     }
 
     if ((sys_feat & BIT(MM_FEAT_BFMER_BIT))) {
-#ifndef CONFIG_RWNX_BFMER
         wiphy_err(wiphy,
                   "BFMER enabled in firmware but support not compiled in driver\n");
         res = -1;
-#endif /* CONFIG_RWNX_BFMER */
         // Check PHY and MAC HW BFMER support and update parameter accordingly
         if (!(phy_feat & MDM_BFMER_BIT) || !(mac_feat & NXMAC_BFMER_BIT)) {
             rwnx_hw->mod_params->bfmer = false;
@@ -453,13 +451,7 @@ static int rwnx_check_fw_hw_feature(struct rwnx_hw *rwnx_hw,
             sys_feat &= ~BIT(MM_FEAT_BFMER_BIT);
         }
     } else {
-#ifdef CONFIG_RWNX_BFMER
-        wiphy_err(wiphy,
-                  "BFMER disabled in firmware but support compiled in driver\n");
-        res = -1;
-#else
         rwnx_hw->mod_params->bfmer = false;
-#endif /* CONFIG_RWNX_BFMER */
     }
 
     if (!(sys_feat & BIT(MM_FEAT_MESH_BIT))) {
@@ -539,11 +531,9 @@ static int rwnx_check_fw_hw_feature(struct rwnx_hw *rwnx_hw,
     }
 
     if ((sys_feat & BIT(MM_FEAT_MU_MIMO_TX_BIT))) {
-#ifndef CONFIG_RWNX_MUMIMO_TX
         wiphy_err(wiphy,
                   "MU-MIMO TX enabled in firmware but support not compiled in driver\n");
         res = -1;
-#endif /* CONFIG_RWNX_MUMIMO_TX */
         if (!rwnx_hw->mod_params->bfmer)
             rwnx_hw->mod_params->mutx = false;
         // Check PHY and MAC HW MU-MIMO TX support and update parameter accordingly
@@ -553,13 +543,7 @@ static int rwnx_check_fw_hw_feature(struct rwnx_hw *rwnx_hw,
                 sys_feat &= ~BIT(MM_FEAT_MU_MIMO_TX_BIT);
         }
     } else {
-#ifdef CONFIG_RWNX_MUMIMO_TX
-        wiphy_err(wiphy,
-                  "MU-MIMO TX disabled in firmware but support compiled in driver\n");
-        res = -1;
-#else
         rwnx_hw->mod_params->mutx = false;
-#endif /* CONFIG_RWNX_MUMIMO_TX */
     }
 
     if (sys_feat & BIT(MM_FEAT_WAPI_BIT)) {

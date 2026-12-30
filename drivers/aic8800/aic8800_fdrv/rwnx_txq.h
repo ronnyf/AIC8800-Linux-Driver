@@ -232,9 +232,6 @@ struct rwnx_txq {
     u16 amsdu_len;
 #endif /* CONFIG_RWNX_AMSDUS_TX */
 #endif /* CONFIG_RWNX_FULLMAC */
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    u8 mumimo_info;
-#endif
 };
 
 struct rwnx_sta;
@@ -242,13 +239,8 @@ struct rwnx_vif;
 struct rwnx_hw;
 struct rwnx_sw_txhdr;
 
-#ifdef CONFIG_RWNX_MUMIMO_TX
-#define RWNX_TXQ_GROUP_ID(txq) ((txq)->mumimo_info & 0x3f)
-#define RWNX_TXQ_POS_ID(txq)   (((txq)->mumimo_info >> 6) & 0x3)
-#else
 #define RWNX_TXQ_GROUP_ID(txq) 0
 #define RWNX_TXQ_POS_ID(txq)   0
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 
 static inline bool rwnx_txq_is_stopped(struct rwnx_txq *txq)
 {

@@ -646,9 +646,6 @@ void ipc_host_irq(struct ipc_host_env_tag *env, uint32_t status)
         for (i = 0; i < IPC_TXQUEUE_CNT; i++)
         {
             int j = 0;
-#ifdef CONFIG_RWNX_MUMIMO_TX
-            for (; j < nx_txuser_cnt[i]; j++)
-#endif
             {
                 uint32_t q_bit = CO_BIT(j + i * CONFIG_USER_MAX + IPC_IRQ_E2A_TXCFM_POS);
                 if (status & q_bit)

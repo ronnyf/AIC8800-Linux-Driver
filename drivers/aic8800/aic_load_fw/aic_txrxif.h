@@ -72,7 +72,6 @@ struct frame_queue {
 
 struct aicwf_bus {
     union {
-        struct aic_sdio_dev *sdio;
         struct aic_usb_dev *usb;
     } bus_priv;
     struct device *dev;
@@ -86,23 +85,6 @@ struct aicwf_bus {
 };
 
 struct aicwf_tx_priv {
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev;
-    int fw_avail_bufcnt;
-    //for cmd tx
-    u8 *cmd_buf;
-    uint cmd_len;
-    bool cmd_txstate;
-    bool cmd_tx_succ;
-    struct semaphore cmd_txsema;
-    wait_queue_head_t cmd_txdone_wait;
-    //for data tx
-    atomic_t tx_pktcnt;
-
-    struct frame_queue txq;
-    spinlock_t txqlock;
-    struct semaphore txctl_sema;
-#endif
 #ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev;
 #endif

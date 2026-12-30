@@ -592,11 +592,7 @@ TRACE_EVENT(
         __entry->len = sw_txhdr->frame_len;
         __entry->sn = sw_txhdr->sn;
 #endif /* CONFIG_RWNX_FULLMAC */
-#ifdef CONFIG_RWNX_MUMIMO_TX
-        __entry->mu_info = sw_txhdr->desc.host.mumimo_info;
-#else
         __entry->mu_info = 0;
-#endif
                    ),
 
 #ifdef CONFIG_RWNX_FULLMAC
@@ -971,87 +967,6 @@ TRACE_EVENT(
 
 #endif /* CONFIG_RWNX_FULLMAC */
 
-#ifdef CONFIG_RWNX_MUMIMO_TX
-TRACE_EVENT(
-    mu_group_update,
-    TP_PROTO(struct rwnx_mu_group *group),
-    TP_ARGS(group),
-    TP_STRUCT__entry(
-        __field(u8, nb_user)
-        __field(u8, group_id)
-        __array(u8, users, CONFIG_USER_MAX)
-                     ),
-    TP_fast_assign(
-        int i;
-        __entry->nb_user = group->user_cnt;
-        for (i = 0; i < CONFIG_USER_MAX ; i++) {
-            if (group->users[i]) {
-                __entry->users[i] = group->users[i]->sta_idx;
-            } else {
-                __entry->users[i] = 0xff;
-            }
-        }
-
-        __entry->group_id = group->group_id;
-                   ),
-
-    TP_printk("Group-id = %d, Users = %s",
-              __entry->group_id,
-              __print_mu_group(__entry->nb_user, __entry->users))
-);
-
-TRACE_EVENT(
-    mu_group_delete,
-    TP_PROTO(int group_id),
-    TP_ARGS(group_id),
-    TP_STRUCT__entry(
-        __field(u8, group_id)
-                     ),
-    TP_fast_assign(
-        __entry->group_id = group_id;
-                   ),
-
-    TP_printk("Group-id = %d", __entry->group_id)
-);
-
-TRACE_EVENT(
-    mu_group_selection,
-    TP_PROTO(struct rwnx_sta *sta, int group_id),
-    TP_ARGS(sta, group_id),
-    TP_STRUCT__entry(
-        __field(u8, sta_idx)
-        __field(u8, group_id)
-                     ),
-    TP_fast_assign(
-        __entry->sta_idx = sta->sta_idx;
-        __entry->group_id = group_id;
-                   ),
-
-    TP_printk("[Sta %d] Group-id = %d", __entry->sta_idx, __entry->group_id)
-);
-
-TRACE_EVENT(
-    txq_select_mu_group,
-    TP_PROTO(struct rwnx_txq *txq, int group_id, int pos),
-
-    TP_ARGS(txq, group_id, pos),
-
-    TP_STRUCT__entry(
-        __field(u16, txq_idx)
-        __field(u8, group_id)
-        __field(u8, pos)
-                     ),
-    TP_fast_assign(
-        __entry->txq_idx = txq->idx;
-        __entry->group_id = group_id;
-        __entry->pos = pos;
-                   ),
-
-    TP_printk("%s: group=%d pos=%d", __print_txq(__entry->txq_idx),
-              __entry->group_id, __entry->pos)
-);
-
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 #endif /* ! CONFIG_RWNX_FHOST */
 
 /*****************************************************************************

@@ -16,7 +16,6 @@
 #include "rwnx_defs.h"
 #include "aic_priv_parse.h"
 #include "rwnx_msg_tx.h"
-#include "rwnx_debugfs.h"
 #include "rwnx_main.h"
 #include "aic_priv_cmd.h"
 #include "rwnx_cs_info.h"
@@ -241,9 +240,6 @@ static int aic_priv_cmd_set_tx (struct rwnx_hw *rwnx_hw, int argc, char *argv[],
 	txpwr_loss_conf_t *txpwr_loss;
 	txpwr_loss = &txpwr_loss_tmp;
 #endif
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -402,9 +398,6 @@ static int aic_priv_cmd_set_set_power (struct rwnx_hw *rwnx_hw, int argc, char *
 	u8_l ana_pwr;
 	u8_l dig_pwr;
 	u8_l pwr;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -504,9 +497,6 @@ static int aic_priv_cmd_set_freq_cal_fine (struct rwnx_hw *rwnx_hw, int argc, ch
 static int aic_priv_cmd_get_freq_cal (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u32_l val;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -544,9 +534,6 @@ static int aic_priv_cmd_set_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char *a
 static int aic_priv_cmd_get_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u32_l addr0, addr1;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -586,9 +573,6 @@ static int aic_priv_cmd_set_bt_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char
 static int aic_priv_cmd_get_bt_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u32_l addr0, addr1;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -610,9 +594,6 @@ static int aic_priv_cmd_get_bt_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char
 static int aic_priv_cmd_set_vendor_info (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u8_l vendor_info;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -635,9 +616,6 @@ static int aic_priv_cmd_set_vendor_info (struct rwnx_hw *rwnx_hw, int argc, char
 
 static int aic_priv_cmd_get_vendor_info (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -670,9 +648,6 @@ static int aic_priv_cmd_rdwr_pwrmm (struct rwnx_hw *rwnx_hw, int argc, char *arg
 static int aic_priv_cmd_rdwr_pwridx (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u8_l func = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -706,9 +681,6 @@ static int aic_priv_cmd_rdwr_pwridx (struct rwnx_hw *rwnx_hw, int argc, char *ar
 static int aic_priv_cmd_rdwr_pwrlvl (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u8_l func = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -778,9 +750,6 @@ static int aic_priv_cmd_rdwr_pwrofst (struct rwnx_hw *rwnx_hw, int argc, char *a
 {
 	u8_l func = 0;
 	int res_len = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -885,9 +854,6 @@ static int aic_priv_cmd_rdwr_efuse_pwrofst (struct rwnx_hw *rwnx_hw, int argc, c
 {
 	u8_l func = 0;
 	int res_len = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -1339,9 +1305,6 @@ static int aic_priv_cmd_rdwr_pwradd2x (struct rwnx_hw *rwnx_hw, int argc, char *
 {
 	u8_l func = 0;
 	int8_t pwradd2x_in = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif
@@ -1380,9 +1343,6 @@ static int aic_priv_cmd_rdwr_efuse_pwradd2x (struct rwnx_hw *rwnx_hw, int argc, 
 {
 	u8_l func = 0;
 	int8_t pwradd2x_in = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
 #endif

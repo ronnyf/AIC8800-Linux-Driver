@@ -193,8 +193,6 @@ void rwnx_switch_vif_sta_txq(struct rwnx_sta *sta, struct rwnx_vif *old_vif,
                               struct rwnx_vif *new_vif);
 
 struct msg_buf;
-int rwnx_dbgfs_print_sta(char *buf, size_t size, struct rwnx_sta *sta,
-                         struct rwnx_hw *rwnx_hw);
 void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags);
 void rwnx_txq_credit_update(struct rwnx_hw *rwnx_hw, int sta_idx, u8 tid,
                             s8 update);

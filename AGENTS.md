@@ -61,7 +61,7 @@ bool                                  // Linux kernel
 
 ## Module Config
 
-Key options: `CONFIG_AIC8800_WLAN_SUPPORT=m`, `CONFIG_USB_SUPPORT=y`, `CONFIG_SDIO_SUPPORT=n`, `CONFIG_RWNX_FULLMAC=y`, `CONFIG_RWNX_SDM=n`, `CONFIG_RWNX_TL4=n`, `CONFIG_DEBUG_FS=n`, `CONFIG_RWNX_DBG=n` (production-safe default)
+Key options: `CONFIG_AIC8800_WLAN_SUPPORT=m`, `CONFIG_USB_SUPPORT=y`, `CONFIG_RWNX_FULLMAC=y`, `CONFIG_RWNX_SDM=n`, `CONFIG_RWNX_TL4=n`, `CONFIG_RWNX_DBG=n` (production-safe default)
 
 ## File Organization
 
@@ -141,7 +141,6 @@ dmesg | tail -20
 ## Platform Notes
 
 **USB**: `CONFIG_USB_SUPPORT=y`, interfaces: `usb_host.c`, `aicwf_usb.c`  
-**SDIO**: `CONFIG_SDIO_SUPPORT=n`, interfaces: `sdio_host.c`, `aicwf_sdio.c`  
 **Firmware**: `/lib/firmware/aic8800D80/` (Linux) or `/vendor/etc/firmware` (Android), source files in `fw/aic8800D80/`
 
 ## DKMS & Packaging
@@ -227,5 +226,5 @@ The codebase builds with **0 warnings** under clang `-Wmissing-prototypes`. Rule
 
 - Alignment: `CONFIG_ALIGN_8BYTES`, `CONFIG_USB_ALIGN_DATA`  
 - Power: `CONFIG_WOWLAN=n`, `CONFIG_GPIO_WAKEUP=n`  
-- Features: `CONFIG_BAND_STEERING=n`, `CONFIG_RWNX_BFMER` controls MU-MIMO, `CONFIG_RWNX_RADAR=y`  
-- Compatibility: `CONFIG_USE_WIRELESS_EXT=y`, `CONFIG_BR_SUPPORT=n`
+- Features: `CONFIG_RWNX_RADAR=y`  
+- Compatibility: `CONFIG_USE_WIRELESS_EXT=y`

@@ -13,11 +13,7 @@
 #include <linux/sched.h>
 #include "ipc_shared.h"
 #include "aicwf_rx_prealloc.h"
-#ifdef AICWF_SDIO_SUPPORT
-#include "aicwf_sdio.h"
-#else
 #include "aicwf_usb.h"
-#endif
 
 #define CMD_BUF_MAX                 1536
 #define DATA_BUF_MAX                2048
@@ -93,7 +89,6 @@ struct rx_frame_queue {
 
 struct aicwf_bus {
     union {
-        struct aic_sdio_dev *sdio;
         struct aic_usb_dev *usb;
     } bus_priv;
     struct device *dev;
@@ -115,23 +110,6 @@ struct aicwf_bus {
 };
 
 struct aicwf_tx_priv {
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev;
-    int fw_avail_bufcnt;
-    //for cmd tx
-    u8 *cmd_buf;
-    uint cmd_len;
-    bool cmd_txstate;
-    bool cmd_tx_succ;
-    struct semaphore cmd_txsema;
-    wait_queue_head_t cmd_txdone_wait;
-    //for data tx
-    atomic_t tx_pktcnt;
-
-    struct frame_queue txq;
-    spinlock_t txqlock;
-    struct semaphore txctl_sema;
-#endif
 #ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev;
 #ifdef CONFIG_USB_TX_AGGR
@@ -203,9 +181,6 @@ struct recv_msdu {
 #endif
 
 struct aicwf_rx_priv {
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev;
-#endif
 #ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev;
 #endif

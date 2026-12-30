@@ -114,7 +114,6 @@ struct rwnx_cmd {
     u32 result;
 };
 
-struct aic_sdio_dev;
 struct aic_usb_dev;
 struct rwnx_cmd;
 typedef int (*msg_cb_fct)(struct rwnx_cmd *cmd, struct rwnx_cmd_e2amsg *msg);

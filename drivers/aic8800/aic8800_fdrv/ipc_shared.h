@@ -160,12 +160,6 @@ struct hostdesc
     u8_l vif_idx;
     /// Station Id (0xFF if station is unknown)
     u8_l staid;
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    /// MU-MIMO information (GroupId and User Position in the group) - The GroupId
-    /// is located on bits 0-5 and the User Position on bits 6-7. The GroupId value is set
-    /// to 63 if MU-MIMO shall not be used
-    u8_l mumimo_info;
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 #ifdef CONFIG_RWNX_FULLMAC
     /// TX flags
     u16_l flags;
@@ -647,56 +641,8 @@ extern struct ipc_shared_env_tag ipc_shared_env;
 
 // IRQs from app to emb
 /// Interrupts bits used for the TX descriptors of the AC queues
-#ifdef CONFIG_RWNX_MUMIMO_TX
-#ifdef CONFIG_RWNX_OLD_IPC
-#error "MU-MIMO cannot be compiled for old IPC"
-#endif
-/// Interrupts bits used
-#if CONFIG_USER_MAX > 3
-#define IPC_IRQ_A2E_USER_MSK       0xF
-#elif CONFIG_USER_MAX > 2
-#define IPC_IRQ_A2E_USER_MSK       0x7
-#else
-#define IPC_IRQ_A2E_USER_MSK       0x3
-#endif
-
-/// Offset of the interrupts for AC0
-#define IPC_IRQ_A2E_AC0_OFT        8
-/// Mask of the interrupts for AC0
-#define IPC_IRQ_A2E_AC0_MSK       (IPC_IRQ_A2E_USER_MSK << IPC_IRQ_A2E_AC0_OFT)
-/// Offset of the interrupts for AC1
-#define IPC_IRQ_A2E_AC1_OFT       (IPC_IRQ_A2E_AC0_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for AC1
-#define IPC_IRQ_A2E_AC1_MSK       (IPC_IRQ_A2E_USER_MSK << IPC_IRQ_A2E_AC1_OFT)
-/// Offset of the interrupts for AC2
-#define IPC_IRQ_A2E_AC2_OFT       (IPC_IRQ_A2E_AC1_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for AC2
-#define IPC_IRQ_A2E_AC2_MSK       (IPC_IRQ_A2E_USER_MSK << IPC_IRQ_A2E_AC2_OFT)
-/// Offset of the interrupts for AC3
-#define IPC_IRQ_A2E_AC3_OFT       (IPC_IRQ_A2E_AC2_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for AC3
-#define IPC_IRQ_A2E_AC3_MSK       (IPC_IRQ_A2E_USER_MSK << IPC_IRQ_A2E_AC3_OFT)
-/// Offset of the interrupts for BCN
-#define IPC_IRQ_A2E_BCN_OFT       (IPC_IRQ_A2E_AC3_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for BCN
-#define IPC_IRQ_A2E_BCN_MSK       CO_BIT(IPC_IRQ_A2E_BCN_OFT)
-
-#define IPC_IRQ_A2E_AC_TXDESC     (IPC_IRQ_A2E_AC0_MSK | IPC_IRQ_A2E_AC1_MSK | \
-                                   IPC_IRQ_A2E_AC2_MSK | IPC_IRQ_A2E_AC3_MSK)
-
-/// Interrupts bits used for the TX descriptors of the BCN queue
-#if NX_TXQ_CNT < 5
-#define IPC_IRQ_A2E_BCN_TXDESC      0
-#else
-#define IPC_IRQ_A2E_BCN_TXDESC      (0x01 << IPC_IRQ_A2E_BCN_OFT)
-#endif
-
-/// IPC TX descriptor interrupt mask
-#define IPC_IRQ_A2E_TXDESC          (IPC_IRQ_A2E_AC_TXDESC | IPC_IRQ_A2E_BCN_TXDESC)
-#else
 /// IPC TX descriptor interrupt mask
 #define IPC_IRQ_A2E_TXDESC          0xFF00
-#endif
 
 #define IPC_IRQ_A2E_TXDESC_FIRSTBIT (8)
 #define IPC_IRQ_A2E_RXBUF_BACK      CO_BIT(5)
@@ -710,58 +656,9 @@ extern struct ipc_shared_env_tag ipc_shared_env;
 // IRQs from emb to app
 #define IPC_IRQ_E2A_TXCFM_POS   7
 
-#ifdef CONFIG_RWNX_MUMIMO_TX
-#ifdef CONFIG_RWNX_OLD_IPC
-#error "MU-MIMO cannot be compiled for old IPC"
-#endif
-/// Interrupts bits used
-#if CONFIG_USER_MAX > 3
-#define IPC_IRQ_E2A_USER_MSK       0xF
-#elif CONFIG_USER_MAX > 2
-#define IPC_IRQ_E2A_USER_MSK       0x7
-#else
-#define IPC_IRQ_E2A_USER_MSK       0x3
-#endif
-
-/// Offset of the interrupts for AC0
-#define IPC_IRQ_E2A_AC0_OFT        IPC_IRQ_E2A_TXCFM_POS
-/// Mask of the interrupts for AC0
-#define IPC_IRQ_E2A_AC0_MSK       (IPC_IRQ_E2A_USER_MSK << IPC_IRQ_E2A_AC0_OFT)
-/// Offset of the interrupts for AC1
-#define IPC_IRQ_E2A_AC1_OFT       (IPC_IRQ_E2A_AC0_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for AC1
-#define IPC_IRQ_E2A_AC1_MSK       (IPC_IRQ_E2A_USER_MSK << IPC_IRQ_E2A_AC1_OFT)
-/// Offset of the interrupts for AC2
-#define IPC_IRQ_E2A_AC2_OFT       (IPC_IRQ_E2A_AC1_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for AC2
-#define IPC_IRQ_E2A_AC2_MSK       (IPC_IRQ_E2A_USER_MSK << IPC_IRQ_E2A_AC2_OFT)
-/// Offset of the interrupts for AC3
-#define IPC_IRQ_E2A_AC3_OFT       (IPC_IRQ_E2A_AC2_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for AC3
-#define IPC_IRQ_E2A_AC3_MSK       (IPC_IRQ_E2A_USER_MSK << IPC_IRQ_E2A_AC3_OFT)
-/// Offset of the interrupts for BCN
-#define IPC_IRQ_E2A_BCN_OFT       (IPC_IRQ_E2A_AC3_OFT + CONFIG_USER_MAX)
-/// Mask of the interrupts for BCN
-#define IPC_IRQ_E2A_BCN_MSK       CO_BIT(IPC_IRQ_E2A_BCN_OFT)
-
-#define IPC_IRQ_E2A_AC_TXCFM     (IPC_IRQ_E2A_AC0_MSK | IPC_IRQ_E2A_AC1_MSK | \
-                                   IPC_IRQ_E2A_AC2_MSK | IPC_IRQ_E2A_AC3_MSK)
-
-/// Interrupts bits used for the TX descriptors of the BCN queue
-#if NX_TXQ_CNT < 5
-#define IPC_IRQ_E2A_BCN_TXCFM      0
-#else
-#define IPC_IRQ_E2A_BCN_TXCFM      (0x01 << IPC_IRQ_E2A_BCN_OFT)
-#endif
-
-/// IPC TX descriptor interrupt mask
-#define IPC_IRQ_E2A_TXCFM          (IPC_IRQ_E2A_AC_TXCFM | IPC_IRQ_E2A_BCN_TXCFM)
-
-#else
 
 #define IPC_IRQ_E2A_TXCFM       ((1 << NX_TXQ_CNT) - 1 ) << IPC_IRQ_E2A_TXCFM_POS
 
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 
 #define IPC_IRQ_E2A_UNSUP_RX_VEC    CO_BIT(7)
 #define IPC_IRQ_E2A_RADAR           CO_BIT(6)

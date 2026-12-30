@@ -12,7 +12,6 @@
 #include "rwnx_tx.h"
 #include "ipc_host.h"
 #include "rwnx_events.h"
-#include "rwnx_gki.h"
 
 /******************************************************************************
  * Utils functions
@@ -846,7 +845,7 @@ int rwnx_txq_queue_skb(struct sk_buff *skb, struct rwnx_txq *txq,
         skb_queue_tail(&txq->sk_list, skb);
     } else {
         if (txq->last_retry_skb)
-            rwnx_skb_append(txq->last_retry_skb, skb, &txq->sk_list);
+            skb_append(txq->last_retry_skb, skb, &txq->sk_list);
         else
             skb_queue_head(&txq->sk_list, skb);
 
@@ -912,18 +911,6 @@ void rwnx_txq_confirm_any(struct rwnx_hw *rwnx_hw, struct rwnx_txq *txq,
 {
     int user = 0;
 
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    int group_id;
-
-    user = RWNX_MUMIMO_INFO_POS_ID(sw_txhdr->desc.host.mumimo_info);
-    group_id = RWNX_MUMIMO_INFO_GROUP_ID(sw_txhdr->desc.host.mumimo_info);
-
-    if ((txq->idx != TXQ_INACTIVE) &&
-        (txq->pkt_pushed[user] == 1) &&
-        (txq->status & RWNX_TXQ_STOP_MU_POS))
-        rwnx_txq_start(txq, RWNX_TXQ_STOP_MU_POS);
-
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 
     if (txq->pkt_pushed[user])
         txq->pkt_pushed[user]--;
@@ -939,33 +926,18 @@ static inline
 bool rwnx_txq_take_mu_lock(struct rwnx_hw *rwnx_hw)
 {
     bool res = false;
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    if (rwnx_hw->mod_params->mutx)
-        res = (down_trylock(&rwnx_hw->mu.lock) == 0);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
     return res;
 }
 
 static inline
 void rwnx_txq_release_mu_lock(struct rwnx_hw *rwnx_hw)
 {
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    up(&rwnx_hw->mu.lock);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 }
 
 static inline
 void rwnx_txq_set_mu_info(struct rwnx_hw *rwnx_hw, struct rwnx_txq *txq,
                           int group_id, int pos)
 {
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    trace_txq_select_mu_group(txq, group_id, pos);
-    if (group_id) {
-        txq->mumimo_info = group_id | (pos << 6);
-        rwnx_mu_set_active_group(rwnx_hw, group_id);
-    } else
-        txq->mumimo_info = 0;
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 }
 
 static inline
@@ -1118,7 +1090,6 @@ bool rwnx_txq_get_skb_to_push(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq,
             res = true;
     }
 
-    rwnx_mu_set_active_sta(rwnx_hw, rwnx_txq_2_sta(txq), credits);
 
     return res;
 }
@@ -1157,45 +1128,6 @@ bool rwnx_txq_select_user(struct rwnx_hw *rwnx_hw, bool mu_lock,
                           struct rwnx_txq *txq, struct rwnx_hwq *hwq, int *user)
 {
     int pos = 0;
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    int id, group_id = 0;
-    struct rwnx_sta *sta = rwnx_txq_2_sta(txq);
-
-    /* for sta that belong to no group return immediately */
-    if (!sta || !sta->group_info.cnt)
-        goto end;
-
-    /* If MU is disabled, need to check user */
-    if (!rwnx_hw->mod_params->mutx_on || !mu_lock)
-        goto check_user;
-
-    /* Use the "best" group selected */
-    group_id = sta->group_info.group;
-
-    if (group_id > 0)
-        pos = rwnx_mu_group_sta_get_pos(rwnx_hw, sta, group_id);
-
-  check_user:
-    /* check that we can push on this user position */
-#if CONFIG_USER_MAX == 2
-    id = (pos + 1) & 0x1;
-    if (txq->pkt_pushed[id]) {
-        rwnx_txq_stop(txq, RWNX_TXQ_STOP_MU_POS);
-        return false;
-    }
-
-#else
-    for (id = 0 ; id < CONFIG_USER_MAX ; id++) {
-        if (id != pos && txq->pkt_pushed[id]) {
-            rwnx_txq_stop(txq, RWNX_TXQ_STOP_MU_POS);
-            return false;
-        }
-    }
-#endif
-
-  end:
-    rwnx_txq_set_mu_info(rwnx_hw, txq, group_id, pos);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 
     *user = pos;
     return true;
@@ -1337,7 +1269,6 @@ void rwnx_hwq_process_all(struct rwnx_hw *rwnx_hw)
 {
     int id;
 
-    rwnx_mu_group_sta_select(rwnx_hw);
 
     for (id = ARRAY_SIZE(rwnx_hw->hwq) - 1; id >= 0 ; id--) {
         if (rwnx_hw->hwq[id].need_processing) {
