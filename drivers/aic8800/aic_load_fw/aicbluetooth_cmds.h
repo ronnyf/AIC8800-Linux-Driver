@@ -14,6 +14,7 @@
 #include <linux/spinlock.h>
 #include <linux/completion.h>
 #include <linux/module.h>
+#include "aic_patch_info.h"
 
 #define RWNX_80211_CMD_TIMEOUT_MS    2000//500//300
 
@@ -56,34 +57,6 @@ struct lmac_msg
     u16        param_len;  ///< Parameter embedded struct length.
     u32        param[];   ///< Parameter embedded struct. Must be word-aligned.
 };
-
-struct aicbt_patch_info_t {
-    uint32_t info_len;
-//base len start
-    uint32_t adid_addrinf;
-    uint32_t addr_adid;
-    uint32_t patch_addrinf;
-    uint32_t addr_patch;
-    uint32_t reset_addr;
-    uint32_t reset_val;
-    uint32_t adid_flag_addr;
-    uint32_t adid_flag;
-//base len end
-//ext patch nb
-    uint32_t ext_patch_nb_addr;
-    uint32_t ext_patch_nb;
-    uint32_t *ext_patch_param;
-
-};
-
-
-#define AICBT_PT_TAG          "AICBT_PT_TAG"
-#define AICBT_PT_INF          0x0
-#define AICBT_PT_TRAP         0x01
-#define AICBT_PT_B4           0x02
-#define AICBT_PT_BTMODE       0x03
-#define AICBT_PT_PWRON        0x04
-#define AICBT_PT_AF           0x05
 
 #define rwnx_cmd_e2amsg ipc_e2a_msg
 #define rwnx_cmd_a2emsg lmac_msg

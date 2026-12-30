@@ -362,9 +362,9 @@ int aicfw_download_fw_8800d80(struct aic_usb_dev *usb_dev)
         patch_info.addr_adid = FW_RAM_ADID_BASE_ADDR_8800D80_U02;
         patch_info.addr_patch = FW_RAM_PATCH_BASE_ADDR_8800D80_U02;
     }
-    if (aicbt_patch_info_unpack(&patch_info, head) || patch_info.info_len == 0) {
+    aicbt_patch_info_unpack(&patch_info, head);
+    if(patch_info.info_len == 0) {
         AICWFDBG(LOGERROR, "%s, aicbt_patch_info_unpack fail\n", __func__);
-        aicbt_patch_table_free(head);
         return -1;
     }
 

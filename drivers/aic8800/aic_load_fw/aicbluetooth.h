@@ -38,15 +38,6 @@ typedef struct
     int8_t chan_142_165;
 } txpwr_ofst_conf_t;
 
-struct aicbt_patch_table {
-	char     *name;
-	uint32_t type;
-	uint32_t *data;
-	uint32_t len;
-	struct aicbt_patch_table *next;
-};
-
-
 int aic_bt_platform_init(struct aic_usb_dev *sdiodev);
 
 void aic_bt_platform_deinit(struct aic_usb_dev *sdiodev);
@@ -70,7 +61,6 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev, co
 #ifdef CONFIG_LOAD_BT_CONF
 void aicbt_parse_config(struct aic_usb_dev *usbdev, const char *filename);
 #endif
-int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t);
 int aicbt_patch_table_load(struct aic_usb_dev *usbdev, struct aicbt_patch_table *_head);
 
 void get_fw_path(char* fw_path);

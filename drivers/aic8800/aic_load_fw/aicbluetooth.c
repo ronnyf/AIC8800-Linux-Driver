@@ -1397,64 +1397,6 @@ free:
 	return ret;
 }
 
-int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t)
-{
-    uint8_t *patch_info_array = (uint8_t*)patch_info;
-    int base_len = 0;
-    int memcpy_len = 0;
-    int orig_len;
-
-    if (!patch_info || !head_t)
-        return -EINVAL;
-    
-    if (AICBT_PT_INF == head_t->type) {
-        orig_len = head_t->len;
-        if (!head_t->data || orig_len <= 0)
-            return -EINVAL;
-        base_len = ((offsetof(struct aicbt_patch_info_t,  ext_patch_nb_addr) - offsetof(struct aicbt_patch_info_t,  adid_addrinf) )/sizeof(uint32_t))/2;
-        AICWFDBG(LOGDEBUG, "%s head_t->len:%d base_len:%d \r\n", __func__, head_t->len, base_len);
-
-        if (head_t->len > base_len){
-            patch_info->info_len = base_len;
-            memcpy_len = patch_info->info_len + 1;//include ext patch nb     
-        } else{
-            patch_info->info_len = head_t->len;
-            memcpy_len = patch_info->info_len;
-        }
-	head_t->len = patch_info->info_len;
-        AICWFDBG(LOGDEBUG, "%s memcpy_len:%d \r\n", __func__, memcpy_len);   
-
-        if (patch_info->info_len == 0)
-            return 0;
-        if (memcpy_len > orig_len)
-            return -EINVAL;
-       
-        memcpy(((patch_info_array) + sizeof(patch_info->info_len)), 
-            head_t->data, 
-            memcpy_len * sizeof(uint32_t) * 2);
-        AICWFDBG(LOGDEBUG, "%s adid_addrinf:%x addr_adid:%x \r\n", __func__, 
-            ((struct aicbt_patch_info_t *)patch_info_array)->adid_addrinf,
-            ((struct aicbt_patch_info_t *)patch_info_array)->addr_adid);
-
-        if (patch_info->ext_patch_nb > 0){
-            int index = 0;
-            if (memcpy_len > orig_len ||
-                patch_info->ext_patch_nb > orig_len - memcpy_len)
-                return -EINVAL;
-            patch_info->ext_patch_param = (uint32_t *)(head_t->data + ((memcpy_len) * 2));
-            
-            for(index = 0; index < patch_info->ext_patch_nb; index++){
-                AICWFDBG(LOGDEBUG, "%s id:%x addr:%x \r\n", __func__, 
-                    *(patch_info->ext_patch_param + (index * 2)),
-                    *(patch_info->ext_patch_param + (index * 2) + 1));
-            }
-        }
-
-    }
-    return 0;
-
-}
-
 int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char *filename){
     struct device *dev = usbdev->dev;
 	struct aicbt_patch_table *head = NULL;
@@ -1540,7 +1482,8 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 
 	vfree(rawdata);
 	ret = aicbt_patch_table_load(usbdev, head);
-	AICWFDBG(LOGINFO, "fw_patch_table download complete\n\n");
+	if (!ret)
+		AICWFDBG(LOGINFO, "fw_patch_table download complete\n\n");
 
 	return ret;
 err:
