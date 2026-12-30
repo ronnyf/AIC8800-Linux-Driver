@@ -178,9 +178,6 @@ void rwnx_plat_powerlimit_parsing(char *buffer, int size, char *cc);
 int8_t get_powerlimit_by_freq(uint8_t band, uint16_t freq, uint8_t r_idx);
 int8_t get_powerlimit_by_chnum(uint8_t chnum, uint8_t r_idx, uint8_t bw);
 #endif
-int rwnx_platform_register_drv(void);
-void rwnx_platform_unregister_drv(void);
-
 extern struct device *rwnx_platform_get_dev(struct rwnx_plat *rwnx_plat);
 int rwnx_plat_bin_fw_upload_2(struct rwnx_hw *rwnx_hw, u32 fw_addr,
                               char *filename);

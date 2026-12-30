@@ -187,9 +187,6 @@ $(MODULE_NAME)-y := \
 	rwnx_mesh.o            \
 	rwnx_platform.o        \
 	rwnx_userconfig.o      \
-	rwnx_pci.o             \
-	rwnx_dini.o            \
-	rwnx_v7.o              \
 	ipc_host.o             \
 	rwnx_tdls.o            \
 	regdb.o                \

@@ -6,7 +6,7 @@
 **Force GCC**: `make LLVM=0 -C drivers/aic8800` (only works if kernel was built with GCC)  
 **Force clang**: `make LLVM=1 -C drivers/aic8800`  
 **Clean**: `make -C drivers/aic8800 clean`  
-**Install/Uninstall**: `make -C drivers/aic8800 {install,install_firmware,install_rules,install_modules,uninstall,uninstall_firmware,uninstall_rules,uninstall_modules}`
+**Install/Uninstall**: `sudo make -C drivers/aic8800 {install,install_firmware,install_rules,install_modules,uninstall,uninstall_firmware,uninstall_rules,uninstall_modules}`
 
 **IMPORTANT**: Out-of-tree modules must use the same compiler as the kernel. If the kernel was built with clang (e.g. CachyOS, Arch), GCC builds will fail with unrecognized flag errors (`-mstack-alignment`, `-mllvm`, `-fsplit-lto-unit`). The auto-detection handles this correctly.
 
@@ -62,12 +62,6 @@ bool                                  // Linux kernel
 ## Module Config
 
 Key options: `CONFIG_AIC8800_WLAN_SUPPORT=m`, `CONFIG_USB_SUPPORT=y`, `CONFIG_SDIO_SUPPORT=n`, `CONFIG_RWNX_FULLMAC=y`, `CONFIG_RWNX_SDM=n`, `CONFIG_RWNX_TL4=n`, `CONFIG_DEBUG_FS=n`, `CONFIG_RWNX_DBG=n` (production-safe default)
-
-## Kconfig Location
-
-- `drivers/aic8800/Kconfig`  
-- `drivers/aic8800/aic8800_fdrv/Kconfig`  
-- `drivers/aic8800/aic_load_fw/Kconfig`
 
 ## File Organization
 

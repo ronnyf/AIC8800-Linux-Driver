@@ -12,7 +12,7 @@ DEST="$R/usr/src/${PKG}-${BASE}"
 mkdir -p "$DEST" "$R/DEBIAN" "$R/lib/firmware/aic8800D80" "$R/etc/udev/rules.d"
 
 cp -r "$SRC/drivers/aic8800/aic_load_fw" "$SRC/drivers/aic8800/aic8800_fdrv" "$DEST/"
-cp "$SRC/drivers/aic8800/Makefile" "$SRC/drivers/aic8800/Kconfig" "$DEST/"
+cp "$SRC/drivers/aic8800/Makefile" "$DEST/"
 sed "s/^PACKAGE_VERSION=.*/PACKAGE_VERSION=\"${BASE}\"/" "$SRC/dkms.conf" > "$DEST/dkms.conf"
 cp "$SRC"/fw/aic8800D80/* "$R/lib/firmware/aic8800D80/"
 cp "$SRC/tools/aic.rules" "$R/etc/udev/rules.d/aic.rules"
