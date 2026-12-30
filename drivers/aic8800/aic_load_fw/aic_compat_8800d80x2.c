@@ -638,7 +638,11 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
 
         struct ble_wakeup_param_t* wakeup_param = (struct ble_wakeup_param_t*)kmalloc(sizeof(struct ble_wakeup_param_t), GFP_KERNEL);
         uint32_t *write_blocks = (uint32_t *)wakeup_param;
-        
+
+        if (!wakeup_param) {
+            ret = -ENOMEM;
+            goto out;
+        }
         AICWFDBG(LOGINFO, "%s ble scan wakeup \r\n", __func__);
         
         memset(wakeup_param, 0, sizeof(struct ble_wakeup_param_t));
@@ -760,7 +764,7 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
             wakeup_param->ad_filter[4].wl_addr.addr[5] = 0;
         }
         
-        for(i = 0; i < (sizeof(struct ble_wakeup_param_t)/4 +1); i++){
+        for(i = 0; i < (sizeof(struct ble_wakeup_param_t)/4); i++){
             AICWFDBG(LOGINFO, "write_blocks[%d]:0x%08X \r\n", i, write_blocks[i]);
             rwnx_send_dbg_mem_write_req(usb_dev, 0x15FE00 + (4 * i), write_blocks[i]);
         }
