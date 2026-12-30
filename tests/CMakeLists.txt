@@ -74,6 +74,10 @@ add_test(NAME patch_table_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/patch_table_structural_check.sh
 		${DRIVER_DIR} ${LOADFW_DIR})
 
+add_test(NAME d80x2_cleanup_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/d80x2_cleanup_check.sh
+		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic_load_fw)
+
 add_executable(rxbuff_pool_test rxbuff_pool_test.cc
 	${LOADFW_DIR}/aic_rxbuff_pool.c)
 target_include_directories(rxbuff_pool_test PRIVATE

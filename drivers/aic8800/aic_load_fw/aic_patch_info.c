@@ -46,6 +46,16 @@ free:
 	return ret;
 }
 
+int aicbt_patch_table_cleanup(struct aicbt_patch_table **head, int ret,
+			      void (*free_fn)(struct aicbt_patch_table *head))
+{
+	if (head && *head) {
+		free_fn(*head);
+		*head = NULL;
+	}
+	return ret;
+}
+
 int aicbt_patch_info_unpack(struct aicbt_patch_info_t *patch_info, struct aicbt_patch_table *head_t)
 {
     uint8_t *patch_info_array = (uint8_t*)patch_info;

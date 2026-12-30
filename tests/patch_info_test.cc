@@ -199,4 +199,38 @@ TEST(PatchInfo, VersionAndPoweroffCallbacks) {
 	EXPECT_EQ(1, fake.free_calls);
 }
 
+static int cleanup_free_calls;
+
+static void fake_cleanup_free(struct aicbt_patch_table *head)
+{
+	(void)head;
+	cleanup_free_calls++;
+}
+
+TEST(PatchInfo, CleanupFreesOnce) {
+	struct aicbt_patch_table entry = {};
+	struct aicbt_patch_table *head = &entry;
+
+	cleanup_free_calls = 0;
+	EXPECT_EQ(-EIO, aicbt_patch_table_cleanup(&head, -EIO, fake_cleanup_free));
+	EXPECT_EQ(1, cleanup_free_calls);
+	EXPECT_EQ(nullptr, head);
+	EXPECT_EQ(0, aicbt_patch_table_cleanup(&head, 0, fake_cleanup_free));
+	EXPECT_EQ(1, cleanup_free_calls);
+	EXPECT_EQ(0, aicbt_patch_table_cleanup(nullptr, 0, fake_cleanup_free));
+	EXPECT_EQ(1, cleanup_free_calls);
+}
+
+TEST(PatchInfo, BleValidationHelpers) {
+	int dummy;
+
+	EXPECT_EQ(-ENOMEM, aicbt_ble_wakeup_alloc_result(nullptr));
+	EXPECT_EQ(0, aicbt_ble_wakeup_alloc_result(&dummy));
+	EXPECT_EQ(0, aicbt_ble_wakeup_word_count(0));
+	EXPECT_EQ(0, aicbt_ble_wakeup_word_count(3));
+	EXPECT_EQ(1, aicbt_ble_wakeup_word_count(4));
+	EXPECT_EQ(4, aicbt_ble_wakeup_word_count(16));
+	EXPECT_EQ(5, aicbt_ble_wakeup_word_count(20));
+}
+
 }  // namespace
