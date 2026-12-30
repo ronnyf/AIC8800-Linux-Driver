@@ -2820,7 +2820,3 @@ struct device *rwnx_platform_get_dev(struct rwnx_plat *rwnx_plat)
 #endif
     return &(rwnx_plat->pci_dev->dev);
 }
-
-
-
-
