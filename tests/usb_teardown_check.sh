@@ -1,7 +1,7 @@
 #!/bin/sh
 # #151: USB teardown / RCU ordering (#95 #97 #117) and single-dongle guard.
 set -eu
-d=$1; usb=$d/aicwf_usb.c; main=$d/rwnx_main.c
+d=$1; usb=$d/aicwf_usb.c; main=$d/rwnx_main.c; txrx=$d/aicwf_txrxif.c
 
 fn() { # function file
 	awk -v f="$1" '$0 ~ "^(static )?[a-z].* " f "\\(" && !/;/ {p=1} p {print} p && /^}/ {exit}' "$2" | sed -e 's://.*$::' -e 's:/\*.*\*/::g'
@@ -38,5 +38,11 @@ fn aicwf_usb_disconnect "$usb" | awk '/mutex_lock\(&aicwf_usb_deinit_mutex\);/ {
 	|| fail "disconnect: bus_deinit not under mutex"
 fn aicwf_usb_tx_complete "$usb" | awk '/if \(!usb_dev->rwnx_hw\)/ {g=1} /return;/ && g {r=1} /usb_txc_sta_flowctrl\(/ {ok=r} END {exit !ok}' \
 	|| fail "tx_complete: no rwnx_hw NULL guard before flowctrl"
+
+fn aicwf_bus_deinit "$txrx" | awk '/aicwf_rx_deinit\(usb->rx_priv\)/ {r=1} r && /usb->rx_priv = NULL;/ {ok=1} END {exit !ok}' \
+	|| fail "bus_deinit: rx_priv not cleared after aicwf_rx_deinit"
+b=$(fn aicwf_bus_init "$txrx")
+echo "$b" | grep -q "^fail:" || fail "bus_init: fail label missing"
+if echo "$b" | grep -q "aicwf_bus_deinit("; then fail "bus_init: calls aicwf_bus_deinit (probe deinits again)"; fi
 
 echo "usb teardown check ok"
