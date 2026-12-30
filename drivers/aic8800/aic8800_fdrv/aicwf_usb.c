@@ -2362,6 +2362,14 @@ static int aicwf_usb_chipmatch(struct aic_usb_dev *usb_dev, u16_l vid, u16_l pid
 }
 
 
+static void aicwf_usb_free_plat(struct aic_usb_dev *usb_dev)
+{
+    if (g_rwnx_plat && g_rwnx_plat->usbdev == usb_dev) {
+        kfree(g_rwnx_plat);
+        g_rwnx_plat = NULL;
+    }
+}
+
 static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_id *id)
 {
     int ret = 0;
@@ -2493,6 +2501,7 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
 
 out_free_bus:
     aicwf_bus_deinit(dev);
+    aicwf_usb_free_plat(usb_dev);
     kfree(bus_if);
 out_free_usb:
     aicwf_usb_deinit(usb_dev);
@@ -2524,6 +2533,7 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
 	}
 #endif
     aicwf_bus_deinit(usb_dev->dev);
+    aicwf_usb_free_plat(usb_dev);
     aicwf_usb_deinit(usb_dev);
 
 #ifdef CONFIG_GPIO_WAKEUP
