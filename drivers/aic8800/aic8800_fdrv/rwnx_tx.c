@@ -701,8 +701,6 @@ static void rwnx_tx_retry(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
     struct rwnx_sw_txhdr *sw_txhdr = txhdr->sw_hdr;
     struct tx_cfm_tag *cfm = &txhdr->hw_hdr.cfm;
     struct rwnx_txq *txq = sw_txhdr->txq;
-    int peek_off = offsetof(struct rwnx_hw_txhdr, cfm);
-    int peek_len = sizeof(((struct rwnx_hw_txhdr *)0)->cfm);
 
     if (!sw_retry) {
         /* update sw desc */
@@ -726,8 +724,6 @@ static void rwnx_tx_retry(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
     sw_txhdr->desc.host.flags &= ~TXU_CNTRL_MORE_DATA;
 
     cfm->status.value = 0;
-    dma_sync_single_for_device(rwnx_hw->dev, sw_txhdr->dma_addr + peek_off,
-                               peek_len, DMA_BIDIRECTIONAL);
 
     /* Queue the buffer */
     rwnx_txq_queue_skb(skb, txq, rwnx_hw, true);
