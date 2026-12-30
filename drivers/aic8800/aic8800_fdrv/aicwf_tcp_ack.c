@@ -3,6 +3,7 @@
 //#include "aicwf_tcp_ack.h"
 #include"rwnx_defs.h"
 #include <linux/timer.h>
+#include <linux/netdevice.h>
 extern int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg);
 struct msg_buf *intf_tcp_alloc_msg(struct msg_buf *msg)
 {
@@ -102,6 +103,7 @@ void tcp_ack_deinit(struct rwnx_hw *priv)
 
 	AICWFDBG(LOGINFO, "%s \n",__func__);
 	atomic_set(&ack_m->enable, 0);
+	synchronize_net();
 
 	for (i = 0; i < TCP_ACK_NUM; i++) {
 		drop_msg = NULL;
