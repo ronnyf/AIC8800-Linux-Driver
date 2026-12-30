@@ -7,8 +7,8 @@ kdir=$(mktemp -d)
 trap 'rm -rf "$kdir"' EXIT
 printf 'modules:\n\t@echo FAKE_KBUILD_MODULES\n' > "$kdir/Makefile"
 
-check() { # target, first line of its own recipe
-	out=$(make -s -n -C "$drv" KDIR="$kdir" "$1" 2>&1) || true
+check() { # target, a line of its own recipe
+	out=$(make -s -n -C "$drv" KDIR="$kdir" "$1" 2>&1) || echo "$1: make failed" >&2
 	b=$(echo "$out" | grep -n FAKE_KBUILD_MODULES | head -1 | cut -d: -f1)
 	i=$(echo "$out" | grep -nF -- "$2" | head -1 | cut -d: -f1)
 	test -n "$b" && test -n "$i" && test "$b" -lt "$i" \
