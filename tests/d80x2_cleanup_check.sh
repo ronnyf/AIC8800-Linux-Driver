@@ -45,6 +45,12 @@ echo "$pairing" | grep -Fq 'if (!paring_id_num && paringid[0])' \
 	|| fail 'nonempty invalid pairing input is not detected'
 printf '%s\n' "$pairing" | grep -Fq 'AICWFDBG(LOGERROR, "invalid pairing IDs\n");' \
 	|| fail 'invalid pairing input is not logged'
+echo "$pairing" | awk '
+	/aicbt_ble_wakeup_alloc_result\(wakeup_param\)/ { alloc=NR }
+	/if \(alloc_ret\)/ && alloc && !guard { guard=NR }
+	/return alloc_ret;/ && guard && !ret { ret=NR }
+	END { exit !(alloc && guard && ret && alloc < guard && guard < ret) }
+' || fail 'BLE allocation result is not checked'
 
 for f in "$d80x2" "$d80" "$usb"; do
 	grep -q 'aicbt_ble_wakeup_alloc_result(wakeup_param)' "$f" \
