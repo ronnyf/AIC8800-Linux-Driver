@@ -17,6 +17,7 @@ only rwnx_ic_rf_init "$main" 'ret|0'
 only aicwf_set_rf_config_8800d80 "$d80" 'ret|0'
 only aicwf_set_rf_config_8800d80x2 "$d80x2" 'ret|0'
 only aicwf_set_rf_config_8800dc "$dc" 'ret|0'
+only start_from_bootrom "$main" 'ret|0'
 
 grep -A1 'ret = -ENOMEM;' "$main" | grep -q 'goto err_workqueue;'
 grep -A2 'rwnx_send_get_fw_version_req(rwnx_hw, &fw_version);' "$main" | grep -q 'goto err_lmac_reqs;'
