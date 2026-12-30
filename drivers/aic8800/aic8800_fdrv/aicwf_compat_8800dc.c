@@ -2574,7 +2574,6 @@ int aicwf_patch_table_load(struct rwnx_hw *rwnx_hw, char *filename)
     int size;
     unsigned int i = 0;
     u32 *dst = NULL;
-    u8 *describle = NULL;
     const u32 describe_size = 124;
     u32 describe_base;
 
@@ -2601,15 +2600,7 @@ int aicwf_patch_table_load(struct rwnx_hw *rwnx_hw, char *filename)
         goto out;
     }
 
-    describle = kzalloc(describe_size + 1, GFP_KERNEL);
-    if (!describle) {
-        err = -ENOMEM;
-        goto out;
-    }
-    memcpy(describle, &dst[1], describe_size);
-    AICWFDBG(LOGINFO, "%s", describle);
-    kfree(describle);
-    describle = NULL;
+    AICWFDBG(LOGINFO, "%.124s", (char *)&dst[1]);
 
     for (i = 128 / 4; i + 1 < size / 4; i += 2) {
         AICWFDBG(LOGERROR, "patch_tbl:  %x  %x\n", dst[i], dst[i + 1]);
@@ -2621,9 +2612,7 @@ int aicwf_patch_table_load(struct rwnx_hw *rwnx_hw, char *filename)
     }
 
 out:
-    kfree(describle);
-    if (dst)
-        rwnx_release_firmware_common(&dst);
+    rwnx_release_firmware_common(&dst);
     return err;
 }
 
