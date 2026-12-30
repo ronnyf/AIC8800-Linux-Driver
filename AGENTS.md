@@ -256,7 +256,7 @@ Run: `cmake -S tests -B tests/build && cmake --build tests/build && ctest --test
 
 - All review threads resolved; resolve only with the finding's "Done when" output in the thread (reviewer re-checks)
 - Nice / pre-existing finding: fix, or follow-up issue linked in thread
-- CI green on current `main`
+- CI green on current `main`; docs/comment-only PRs need no CI
 - Tests per above
 - Stacked PRs: squash parent first, then `git rebase --onto main <old parent head>`
 - Deletion-only work: base on `main`, don't stack
