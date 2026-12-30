@@ -122,7 +122,6 @@ struct rwnx_plat {
     struct aic_usb_dev *usbdev;
 #endif
     bool enabled;
-    bool wait_disconnect_cb;
 
     int (*enable)(struct rwnx_hw *rwnx_hw);
     int (*disable)(struct rwnx_hw *rwnx_hw);

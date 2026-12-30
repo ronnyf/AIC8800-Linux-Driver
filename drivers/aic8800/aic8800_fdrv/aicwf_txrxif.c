@@ -113,7 +113,17 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 
 #ifdef AICWF_USB_SUPPORT
     bus_if->busrx_thread = kthread_run(usb_busrx_thread, (void *)bus_if->bus_priv.usb->rx_priv, "aicwf_busrx_thread");
+    if (IS_ERR(bus_if->busrx_thread)) {
+        ret = PTR_ERR(bus_if->busrx_thread);
+        bus_if->busrx_thread = NULL;
+        goto fail;
+    }
     bus_if->bustx_thread = kthread_run(usb_bustx_thread, (void *)bus_if, "aicwf_bustx_thread");
+    if (IS_ERR(bus_if->bustx_thread)) {
+        ret = PTR_ERR(bus_if->bustx_thread);
+        bus_if->bustx_thread = NULL;
+        goto fail;
+    }
 
 #if 1
 	//waiting for rx/tx thread init finish
@@ -156,12 +166,14 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 #endif
 
     if (IS_ERR(bus_if->bustx_thread)) {
+        ret = PTR_ERR(bus_if->bustx_thread);
         bus_if->bustx_thread  = NULL;
         AICWFDBG(LOGERROR, "aicwf_bustx_thread run fail\n");
         goto fail;
     }
 
     if (IS_ERR(bus_if->busrx_thread)) {
+        ret = PTR_ERR(bus_if->busrx_thread);
         bus_if->busrx_thread  = NULL;
         AICWFDBG(LOGERROR, "aicwf_bustx_thread run fail\n");
         goto fail;
@@ -170,6 +182,7 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 #ifdef CONFIG_USB_MSG_IN_EP
 	if(bus_if->bus_priv.usb->msg_in_pipe){
 		if (IS_ERR(bus_if->msg_busrx_thread)) {
+			ret = PTR_ERR(bus_if->msg_busrx_thread);
 			bus_if->msg_busrx_thread  = NULL;
 			txrx_err("aicwf_msg_busrx_thread run fail\n");
 			goto fail;
@@ -180,8 +193,6 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
 
     return ret;
 fail:
-    aicwf_bus_deinit(dev);
-
     return ret;
 }
 
@@ -207,7 +218,6 @@ void aicwf_bus_deinit(struct device *dev)
     usb = bus_if->bus_priv.usb;
     aicwf_usb_rx_quiesce(usb);
 
-    /* per device: g_rwnx_plat is whichever dongle probed last */
     if (usb->rwnx_hw && usb->rwnx_hw->plat->enabled) {
         rwnx_platform_deinit(usb->rwnx_hw);
     }else{
@@ -240,6 +250,7 @@ void aicwf_bus_deinit(struct device *dev)
 
     if (usb->rx_priv)
         aicwf_rx_deinit(usb->rx_priv);
+    usb->rx_priv = NULL;
 
     rwnx_cmd_mgr_deinit(&usb->cmd_mgr);
 

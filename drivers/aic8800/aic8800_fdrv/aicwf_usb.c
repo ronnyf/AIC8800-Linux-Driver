@@ -10,6 +10,7 @@
 #include <linux/kthread.h>
 #include <linux/sched.h>
 #include <linux/vmalloc.h>
+#include <linux/rculist.h>
 #include "aicwf_txrxif.h"
 #include "aicwf_usb.h"
 #include "rwnx_tx.h"
@@ -28,10 +29,8 @@ atomic_t irq_count;
 spinlock_t irq_lock;
 #endif
 
-#include <linux/semaphore.h>
-extern struct semaphore aicwf_deinit_sem;
-extern atomic_t aicwf_deinit_atomic;
-#define SEM_TIMOUT 2000
+#include <linux/mutex.h>
+static DEFINE_MUTEX(aicwf_usb_deinit_mutex);
 
 
 #ifdef CONFIG_TXRX_THREAD_PRIO
@@ -63,7 +62,8 @@ void aicwf_usb_tx_flowctrl(struct rwnx_hw *rwnx_hw, bool state)
 {
     struct rwnx_vif *rwnx_vif;
 
-    list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
+    rcu_read_lock();
+    list_for_each_entry_rcu(rwnx_vif, &rwnx_hw->vifs, list) {
         if (!rwnx_vif || !rwnx_vif->ndev || !rwnx_vif->up)
             continue;
         if (state)
@@ -71,6 +71,7 @@ void aicwf_usb_tx_flowctrl(struct rwnx_hw *rwnx_hw, bool state)
         else
             netif_tx_wake_all_queues(rwnx_vif->ndev);//netif_wake_queue(rwnx_vif->ndev);
 	}
+    rcu_read_unlock();
 }
 
 static struct aicwf_usb_buf *aicwf_usb_tx_dequeue(struct aic_usb_dev *usb_dev,
@@ -224,6 +225,13 @@ static void aicwf_usb_tx_complete(struct urb *urb)
     struct aicwf_usb_buf *usb_buf = (struct aicwf_usb_buf *) urb->context;
     struct aic_usb_dev *usb_dev = usb_buf->usbdev;
 
+    if (!usb_dev->rwnx_hw) {
+        aicwf_usb_tx_buf_release(usb_buf);
+        aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
+                    &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
+        return;
+    }
+
 	usb_txc_sta_flowctrl(usb_buf, usb_dev);
 
     aicwf_usb_tx_buf_release(usb_buf);
@@ -283,17 +291,6 @@ static void aicwf_usb_rx_complete(struct urb *urb)
         aicwf_usb_rx_buf_put(usb_dev, usb_buf);
         if(urb->status < 0){
             AICWFDBG(LOGDEBUG, "%s urb->status:%d \r\n", __func__, urb->status);
-
-            if(g_rwnx_plat->wait_disconnect_cb == false){
-                g_rwnx_plat->wait_disconnect_cb = true;
-                if(atomic_read(&aicwf_deinit_atomic) > 0){
-                    atomic_set(&aicwf_deinit_atomic, 0);
-                    down(&aicwf_deinit_sem);
-                    AICWFDBG(LOGINFO, "%s need to wait for disconnect callback \r\n", __func__);
-                }else{
-                    g_rwnx_plat->wait_disconnect_cb = false;
-                }
-            }
 
             return;
         }else{
@@ -371,17 +368,6 @@ static void aicwf_usb_rx_complete(struct urb *urb)
         aicwf_usb_rx_buf_put(usb_dev, usb_buf);
 		if(urb->status < 0){
 			AICWFDBG(LOGDEBUG, "%s urb->status:%d \r\n", __func__, urb->status);
-
-			if(g_rwnx_plat->wait_disconnect_cb == false){
-				g_rwnx_plat->wait_disconnect_cb = true;
-				if(atomic_read(&aicwf_deinit_atomic) > 0){
-					atomic_set(&aicwf_deinit_atomic, 0);
-					down(&aicwf_deinit_sem);
-					AICWFDBG(LOGINFO, "%s need to wait for disconnect callback \r\n", __func__);
-				}else{
-					g_rwnx_plat->wait_disconnect_cb = false;
-				}
-			}
 
 			return;
 		}else{
@@ -1171,8 +1157,10 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
             return;
         }
 
+        usb_anchor_urb(usb_buf->urb, &usb_dev->tx_submitted);
         ret = usb_submit_urb(usb_buf->urb, GFP_KERNEL);
         if (ret) {
+            usb_unanchor_urb(usb_buf->urb);
             AICWFDBG(LOGERROR, "aicwf_usb_bus_tx usb_submit_urb FAILED err:%d\n", ret);
             #ifdef CONFIG_USB_TX_AGGR
             aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_post_list, usb_buf,
@@ -1910,6 +1898,8 @@ static void aicwf_usb_cancel_all_urbs_(struct aic_usb_dev *usb_dev)
     if (usb_dev->msg_out_urb)
         usb_kill_urb(usb_dev->msg_out_urb);
 
+    usb_kill_anchored_urbs(&usb_dev->tx_submitted);
+
     spin_lock_irqsave(&usb_dev->tx_post_lock, flags);
     list_for_each_entry_safe(usb_buf, tmp, &usb_dev->tx_post_list, list) {
         spin_unlock_irqrestore(&usb_dev->tx_post_lock, flags);
@@ -1964,10 +1954,6 @@ static void aicwf_usb_bus_stop(struct device *dev)
     if (usb_dev->state == USB_DOWN_ST)
         return;
 
-    if(g_rwnx_plat && g_rwnx_plat->wait_disconnect_cb == true){
-        atomic_set(&aicwf_deinit_atomic, 1);
-        up(&aicwf_deinit_sem);
-    }
     aicwf_usb_state_change(usb_dev, USB_DOWN_ST);
     //aicwf_usb_cancel_all_urbs(usb_dev);//AIDEN
 }
@@ -1975,13 +1961,17 @@ static void aicwf_usb_bus_stop(struct device *dev)
 static void aicwf_usb_deinit(struct aic_usb_dev *usbdev)
 {
     cancel_work_sync(&usbdev->rx_urb_work);
+#ifdef CONFIG_USB_MSG_IN_EP
+    if (usbdev->msg_in_pipe)
+        cancel_work_sync(&usbdev->msg_rx_urb_work);
+#endif
+    aicwf_usb_cancel_all_urbs(usbdev);
+    aicwf_usb_tx_prepare(usbdev);
     aicwf_usb_free_urb(&usbdev->rx_free_list, &usbdev->rx_free_lock);
     aicwf_usb_free_urb(&usbdev->tx_free_list, &usbdev->tx_free_lock);
 #ifdef CONFIG_USB_MSG_IN_EP
-	if(usbdev->msg_in_pipe){
-		cancel_work_sync(&usbdev->msg_rx_urb_work);
-		aicwf_usb_free_urb(&usbdev->msg_rx_free_list, &usbdev->msg_rx_free_lock);
-	}
+    if (usbdev->msg_in_pipe)
+        aicwf_usb_free_urb(&usbdev->msg_rx_free_list, &usbdev->msg_rx_free_lock);
 #endif
 
     usb_free_urb(usbdev->msg_out_urb);
@@ -2012,6 +2002,7 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
 
     init_waitqueue_head(&usb_dev->msg_wait);
     init_usb_anchor(&usb_dev->rx_submitted);
+    init_usb_anchor(&usb_dev->tx_submitted);
 #ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		init_usb_anchor(&usb_dev->msg_rx_submitted);
@@ -2035,6 +2026,12 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
 	if(usb_dev->msg_in_pipe){
 		INIT_LIST_HEAD(&usb_dev->msg_rx_free_list);
 	}
+#endif
+
+    INIT_WORK(&usb_dev->rx_urb_work, aicwf_usb_rx_urb_work);
+#ifdef CONFIG_USB_MSG_IN_EP
+    if (usb_dev->msg_in_pipe)
+        INIT_WORK(&usb_dev->msg_rx_urb_work, aicwf_usb_msg_rx_urb_work);
 #endif
 
 	atomic_set(&rx_urb_cnt, 0);
@@ -2066,13 +2063,6 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
         ret = ENOMEM;
         goto error;
     }
-
-    INIT_WORK(&usb_dev->rx_urb_work, aicwf_usb_rx_urb_work);
-#ifdef CONFIG_USB_MSG_IN_EP
-	if(usb_dev->msg_in_pipe){
-		INIT_WORK(&usb_dev->msg_rx_urb_work, aicwf_usb_msg_rx_urb_work);
-	}
-#endif
 
     return ret;
     error:
@@ -2372,6 +2362,14 @@ static int aicwf_usb_chipmatch(struct aic_usb_dev *usb_dev, u16_l vid, u16_l pid
 }
 
 
+static void aicwf_usb_free_plat(struct aic_usb_dev *usb_dev)
+{
+    if (g_rwnx_plat && g_rwnx_plat->usbdev == usb_dev) {
+        kfree(g_rwnx_plat);
+        g_rwnx_plat = NULL;
+    }
+}
+
 static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_id *id)
 {
     int ret = 0;
@@ -2383,6 +2381,10 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     #ifdef CONFIG_USB_TX_AGGR
     struct aicwf_tx_priv *tx_priv = NULL;
     #endif
+
+    /* single dongle: g_rwnx_plat is global */
+    if (g_rwnx_plat)
+        return -EBUSY;
 
     usb_dev = kzalloc(sizeof(struct aic_usb_dev), GFP_ATOMIC);
 
@@ -2503,6 +2505,7 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
 
 out_free_bus:
     aicwf_bus_deinit(dev);
+    aicwf_usb_free_plat(usb_dev);
     kfree(bus_if);
 out_free_usb:
     aicwf_usb_deinit(usb_dev);
@@ -2521,15 +2524,11 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
             (struct aic_usb_dev *) usb_get_intfdata(intf);
     AICWFDBG(LOGINFO, "%s Enter\r\n", __func__);
 
-	if(g_rwnx_plat->wait_disconnect_cb == false){
-		atomic_set(&aicwf_deinit_atomic, 0);
-		down(&aicwf_deinit_sem);
-	}
-
     if (!usb_dev){
 		AICWFDBG(LOGERROR, "%s usb_dev is null \r\n", __func__);
         return;
     }
+    mutex_lock(&aicwf_usb_deinit_mutex);
 
 #if 0
 	if(timer_pending(&usb_dev->rwnx_hw->p2p_alive_timer) && usb_dev->rwnx_hw->is_p2p_alive == 1){
@@ -2538,6 +2537,7 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
 	}
 #endif
     aicwf_bus_deinit(usb_dev->dev);
+    aicwf_usb_free_plat(usb_dev);
     aicwf_usb_deinit(usb_dev);
 
 #ifdef CONFIG_GPIO_WAKEUP
@@ -2549,8 +2549,7 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
     vfree(usb_dev->usb_rx_buf);
     kfree(usb_dev);
 	AICWFDBG(LOGINFO, "%s exit\r\n", __func__);
-	up(&aicwf_deinit_sem);
-	atomic_set(&aicwf_deinit_atomic, 1);
+    mutex_unlock(&aicwf_usb_deinit_mutex);
 }
 
 static int aicwf_usb_suspend(struct usb_interface *intf, pm_message_t state)
@@ -2667,54 +2666,20 @@ void aicwf_usb_register(void)
 
 void aicwf_usb_exit(void)
 {
-    int retry = 5;
     AICWFDBG(LOGINFO, "%s Enter\r\n", __func__);
 
     AICWFDBG(LOGDEBUG, "%s in_interrupt:%d in_softirq:%d in_atomic:%d\r\n", __func__, (int)in_interrupt(), (int)in_softirq(), (int)in_atomic());
 
-    do{
-        AICWFDBG(LOGINFO, "aicwf_deinit_atomic is busy. waiting for 500ms retry:%d \r\n",
-            retry);
-        mdelay(500);
-        retry--;
-        if(retry == 0){
-            break;
-        }
-    }while(atomic_read(&aicwf_deinit_atomic) == 0);
-
-	atomic_set(&aicwf_deinit_atomic, 0);
-	if(down_timeout(&aicwf_deinit_sem, msecs_to_jiffies(SEM_TIMOUT)) != 0){
-		AICWFDBG(LOGERROR, "%s semaphore waiting timeout\r\n", __func__);
-	}
-
-	if(g_rwnx_plat){
-		g_rwnx_plat->wait_disconnect_cb = false;
-	}
-	
-
-
-	if(!g_rwnx_plat || !g_rwnx_plat->enabled){
-		AICWFDBG(LOGINFO, "g_rwnx_plat is not ready. waiting for 500ms\r\n");
-		mdelay(500);
-	}
-
-#if 1
-    if(g_rwnx_plat && g_rwnx_plat->enabled){
+    mutex_lock(&aicwf_usb_deinit_mutex);
+    if (g_rwnx_plat && g_rwnx_plat->enabled) {
         rwnx_platform_deinit(g_rwnx_plat->usbdev->rwnx_hw);
     }
-#endif
+    mutex_unlock(&aicwf_usb_deinit_mutex);
 
-	up(&aicwf_deinit_sem);
-	atomic_set(&aicwf_deinit_atomic, 1);
-
-	AICWFDBG(LOGINFO, "%s usb_deregister \r\n", __func__);
-
+    AICWFDBG(LOGINFO, "%s usb_deregister \r\n", __func__);
     usb_deregister(&aicwf_usbdrvr);
-	//mdelay(500);
-	if(g_rwnx_plat){
-    	kfree(g_rwnx_plat);
-	}
-	
-	AICWFDBG(LOGINFO, "%s exit\r\n", __func__);
+    if (g_rwnx_plat)
+        kfree(g_rwnx_plat);
 
+    AICWFDBG(LOGINFO, "%s exit\r\n", __func__);
 }

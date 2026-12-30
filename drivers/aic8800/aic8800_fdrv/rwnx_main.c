@@ -26,6 +26,7 @@
 #include <linux/ctype.h>
 #include <linux/random.h>
 #include <linux/timer.h>
+#include <linux/rculist.h>
 #include "rwnx_defs.h"
 #include "rwnx_fw_idx.h"
 #include "rwnx_msg_tx.h"
@@ -530,8 +531,6 @@ static const int rwnx_hwq2uapsd[NL80211_NUM_ACS] = {
 #define P2P_ALIVE_TIME_MS       (1*1000)
 #define P2P_ALIVE_TIME_COUNT    200
 
-struct semaphore aicwf_deinit_sem;
-atomic_t aicwf_deinit_atomic;
 
 int aicwf_dbg_level = LOGERROR;
 module_param(aicwf_dbg_level, int, 0660);
@@ -1764,7 +1763,7 @@ static struct rwnx_vif *rwnx_interface_add(struct rwnx_hw *rwnx_hw,
 
 
     spin_lock_bh(&rwnx_hw->cb_lock);
-    list_add_tail(&vif->list, &rwnx_hw->vifs);
+    list_add_tail_rcu(&vif->list, &rwnx_hw->vifs);
     spin_unlock_bh(&rwnx_hw->cb_lock);
     rwnx_hw->avail_idx_map &= ~BIT(vif_idx);
 
@@ -2053,7 +2052,7 @@ static struct wireless_dev *rwnx_virtual_interface_add(struct rwnx_hw *rwnx_hw,
     vif->use_4addr = false;
 
     spin_lock_bh(&rwnx_hw->cb_lock);
-    list_add_tail(&vif->list, &rwnx_hw->vifs);
+    list_add_tail_rcu(&vif->list, &rwnx_hw->vifs);
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
     if (rwnx_hw->is_p2p_alive == 0) {
@@ -2199,9 +2198,10 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 #endif
         cfg80211_unregister_wdev(wdev);
         spin_lock_bh(&rwnx_hw->cb_lock);
-        list_del(&rwnx_vif->list);
+        list_del_rcu(&rwnx_vif->list);
         spin_unlock_bh(&rwnx_hw->cb_lock);
         rwnx_hw->avail_idx_map |= BIT(rwnx_vif->drv_vif_index);
+        synchronize_rcu();
         rwnx_vif->ndev = NULL;
         kfree(rwnx_vif);
         return 0;
@@ -2223,11 +2223,12 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
 
     spin_lock_bh(&rwnx_hw->cb_lock);
     rwnx_vif->up = false;
-    list_del(&rwnx_vif->list);
+    list_del_rcu(&rwnx_vif->list);
     spin_unlock_bh(&rwnx_hw->cb_lock);
 #ifdef AICWF_RX_REORDER
     reord_purge_vif(rwnx_hw, rwnx_vif);
 #endif
+    synchronize_rcu();
     rwnx_hw->avail_idx_map |= BIT(rwnx_vif->drv_vif_index);
     rwnx_vif->ndev = NULL;
 
@@ -8845,6 +8846,10 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
 #endif
     aicwf_wakeup_lock_deinit(rwnx_hw);
 
+#ifdef AICWF_USB_SUPPORT
+    if (rwnx_hw->usbdev)
+        rwnx_hw->usbdev->rwnx_hw = NULL;
+#endif
 	if(rwnx_hw->wiphy){
     	wiphy_free(rwnx_hw->wiphy);
 	}
@@ -8876,9 +8881,6 @@ static int __init rwnx_mod_init(void)
     rwnx_print_version();
 	AICWFDBG(LOGINFO, "RELEASE DATE:%s \r\n", RELEASE_DATE);
 	rwnx_init_cmd_array();
-
-	sema_init(&aicwf_deinit_sem, 1);
-	atomic_set(&aicwf_deinit_atomic, 1);
 
 	init_completion(&hostif_register_done);
 
