@@ -49,18 +49,6 @@ struct rwnx_plat *g_rwnx_plat = NULL;
 extern char aic_fw_path[FW_PATH_MAX_LEN];
 
 userconfig_info_t userconfig_info = {
-    .txpwr_lvl = {
-        .enable           = 1,
-        .dsss             = 9,
-        .ofdmlowrate_2g4  = 8,
-        .ofdm64qam_2g4    = 8,
-        .ofdm256qam_2g4   = 8,
-        .ofdm1024qam_2g4  = 8,
-        .ofdmlowrate_5g   = 11,
-        .ofdm64qam_5g     = 10,
-        .ofdm256qam_5g    = 9,
-        .ofdm1024qam_5g   = 9
-    },
     .txpwr_lvl_v2 = {
         .enable             = 1,
         .pwrlvl_11b_11ag_2g4 =
@@ -2263,27 +2251,8 @@ static void rwnx_plat_nvram_set_value(char *command, char *value)
     //TODO send command
     AICWFDBG(LOGINFO, "%s:command=%s value=%s\n", __func__, command, value);
     if (!strcmp(command, "enable")) {
-        userconfig_info.txpwr_lvl.enable = rwnx_atoi(value);
         userconfig_info.txpwr_lvl_v2.enable = rwnx_atoi(value);
 	userconfig_info.txpwr_lvl_v3.enable = rwnx_atoi(value);
-    } else if (!strcmp(command, "dsss")) {
-        userconfig_info.txpwr_lvl.dsss = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdmlowrate_2g4")) {
-        userconfig_info.txpwr_lvl.ofdmlowrate_2g4 = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdm64qam_2g4")) {
-        userconfig_info.txpwr_lvl.ofdm64qam_2g4 = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdm256qam_2g4")) {
-        userconfig_info.txpwr_lvl.ofdm256qam_2g4 = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdm1024qam_2g4")) {
-        userconfig_info.txpwr_lvl.ofdm1024qam_2g4 = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdmlowrate_5g")) {
-        userconfig_info.txpwr_lvl.ofdmlowrate_5g = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdm64qam_5g")) {
-        userconfig_info.txpwr_lvl.ofdm64qam_5g = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdm256qam_5g")) {
-        userconfig_info.txpwr_lvl.ofdm256qam_5g = rwnx_atoi(value);
-    } else if (!strcmp(command, "ofdm1024qam_5g")) {
-        userconfig_info.txpwr_lvl.ofdm1024qam_5g = rwnx_atoi(value);
     } else if (!strcmp(command,     "lvl_11b_11ag_1m_2g4")) {
         userconfig_info.txpwr_lvl_v2.pwrlvl_11b_11ag_2g4[0] = rwnx_atoi(value);
 		userconfig_info.txpwr_lvl_v3.pwrlvl_11b_11ag_2g4[0] = rwnx_atoi(value);

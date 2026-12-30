@@ -70,7 +70,6 @@ enum rwnx_platform_addr {
 
 typedef struct
 {
-    txpwr_lvl_conf_t txpwr_lvl;
     txpwr_lvl_conf_v2_t txpwr_lvl_v2;
     txpwr_lvl_conf_v3_t txpwr_lvl_v3;
     txpwr_lvl_conf_v4_t txpwr_lvl_v4;
