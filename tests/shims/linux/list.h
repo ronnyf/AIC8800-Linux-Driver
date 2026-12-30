@@ -38,6 +38,10 @@ static inline void list_del_init(struct list_head *entry) {
 	INIT_LIST_HEAD(entry);
 }
 
+static inline void list_del(struct list_head *entry) {
+	__list_del(entry->prev, entry->next);
+}
+
 static inline int list_empty(const struct list_head *head) {
 	return head->next == head;
 }
@@ -47,5 +51,16 @@ static inline int list_empty(const struct list_head *head) {
 
 #define list_first_entry(ptr, type, member) \
 	container_of((ptr)->next, type, member)
+#define list_entry(ptr, type, member) \
+	container_of(ptr, type, member)
+#define list_for_each_entry(pos, head, member) \
+	for (pos = list_entry((head)->next, __typeof__(*pos), member); \
+	     &pos->member != (head); \
+	     pos = list_entry(pos->member.next, __typeof__(*pos), member))
+#define list_for_each_entry_safe(pos, n, head, member) \
+	for (pos = list_entry((head)->next, __typeof__(*pos), member), \
+	     n = list_entry(pos->member.next, __typeof__(*pos), member); \
+	     &pos->member != (head); \
+	     pos = n, n = list_entry(n->member.next, __typeof__(*n), member))
 
 #endif

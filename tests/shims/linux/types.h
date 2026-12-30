@@ -20,4 +20,7 @@ typedef __s8 s8;
 typedef __s16 s16;
 typedef __s32 s32;
 typedef __s64 s64;
+
+typedef unsigned int uint;
+typedef unsigned long ulong;
 #endif
