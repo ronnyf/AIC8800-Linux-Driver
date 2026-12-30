@@ -238,6 +238,14 @@ Use the first tier that fits:
 3. **Structural check** (`tests/*_check.sh`): guard/lock/order lines no test can execute. Must fail when the line is removed.
 4. **None:** PR body lists the lines, why, how checked. Reviewer decides.
 
+**Seams (dependency injection):** make code testable by refactoring, not by growing fakes.
+
+- Extract logic into its own `.c` with a narrow header (no `rwnx_defs.h` include graph), so it compiles on the host
+- Calls out of it: link-time substitute first (test defines the function). Ops struct (like `aicwf_bus_ops`) only when that can't work
+- Natural seam: cfg80211 handlers -> firmware commands (`rwnx_send_*`)
+- No new indirect calls in TX/RX hot path
+- Refactor only what the PR touches, in its own commit, no behaviour change
+
 Not yet available: VM test against fake USB adapter (#174).
 
 **Hardware:** change to probe, disconnect, teardown or interface add/remove needs plug, unplug, `rmmod` run on a real adapter before merge. Needs root: ask owner in the PR with exact commands; paste `uname -r` + dmesg.
