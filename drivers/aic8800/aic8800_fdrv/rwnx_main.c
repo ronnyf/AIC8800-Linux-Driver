@@ -2261,6 +2261,8 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 
     if (type == NL80211_IFTYPE_AP_VLAN)
         return -EPERM;
+    if (netif_running(dev) && vif->vif_index == RWNX_INVALID_VIF)
+        return -ENETDOWN;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 	AICWFDBG(LOGINFO, "change_if: %d to %d, %d, %d\r\n", vif->wdev.iftype, type, NL80211_IFTYPE_P2P_CLIENT, NL80211_IFTYPE_STATION);
@@ -2454,6 +2456,23 @@ static void rwnx_cfgp2p_stop_p2p_device(struct wiphy *wiphy, struct wireless_dev
 		if (ret){
 			AICWFDBG(LOGERROR, "scanu_cancel fail\n");
 		}
+	}
+
+	{
+		struct rwnx_roc_elem *roc_elem;
+
+		spin_lock_bh(&rwnx_hw->cb_lock);
+		roc_elem = rwnx_hw->roc_elem;
+		if (roc_elem && roc_elem->wdev == &rwnx_vif->wdev) {
+			rwnx_hw->roc_elem = NULL;
+			rwnx_hw->roc_ending = true;
+		} else {
+			roc_elem = NULL;
+		}
+		spin_unlock_bh(&rwnx_hw->cb_lock);
+
+		if (roc_elem)
+			rwnx_roc_end(rwnx_hw, roc_elem);
 	}
 
 	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
@@ -2790,6 +2809,7 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
     struct sm_connect_cfm sm_connect_cfm;
     int error = 0;
     int prev_state = atomic_read(&rwnx_vif->drv_conn_state);
+    bool prev_is_roam = rwnx_vif->sta.is_roam;
     int p2p_connected = rwnx_hw->is_p2p_connected;
     int is_wep = ((sme->crypto.cipher_group == WLAN_CIPHER_SUITE_WEP40) ||
 	                (sme->crypto.cipher_group == WLAN_CIPHER_SUITE_WEP104) ||
@@ -2916,7 +2936,10 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
         goto error;
     return 0;
 error:
-    rwnx_set_conn_state(&rwnx_vif->drv_conn_state, prev_state);
+    rwnx_vif->sta.is_roam = prev_is_roam;
+    rwnx_set_conn_state(&rwnx_vif->drv_conn_state,
+                        rwnx_vif->sta.ap ? prev_state :
+                        RWNX_DRV_STATUS_DISCONNECTED);
     rwnx_hw->is_p2p_connected = p2p_connected;
     return error;
 }
@@ -4782,6 +4805,9 @@ int rwnx_cfg80211_set_cqm_rssi_config(struct wiphy *wiphy,
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
+
+    if (!rwnx_vif_idx_valid(rwnx_hw, rwnx_vif->vif_index))
+        return -ENETDOWN;
 
     return rwnx_send_cfg_rssi_req(rwnx_hw, rwnx_vif->vif_index, rssi_thold, rssi_hyst);
 }

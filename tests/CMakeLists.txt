@@ -198,3 +198,7 @@ add_test(NAME install_order_check
 add_test(NAME usb_teardown_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/usb_teardown_check.sh
 		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic8800_fdrv)
+
+add_test(NAME pr160_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/pr160_structural_check.sh
+		${DRIVER_DIR})
