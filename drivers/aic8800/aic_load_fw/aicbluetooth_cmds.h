@@ -18,9 +18,7 @@
 
 #define RWNX_80211_CMD_TIMEOUT_MS    2000//500//300
 
-#define RWNX_CMD_FLAG_NONBLOCK      BIT(0)
 #define RWNX_CMD_FLAG_REQ_CFM       BIT(1)
-#define RWNX_CMD_FLAG_WAIT_PUSH     BIT(2)
 #define RWNX_CMD_FLAG_WAIT_ACK      BIT(3)
 #define RWNX_CMD_FLAG_WAIT_CFM      BIT(4)
 #define RWNX_CMD_FLAG_DONE          BIT(5)

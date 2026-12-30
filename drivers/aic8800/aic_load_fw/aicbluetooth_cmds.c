@@ -41,9 +41,7 @@ static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
     cmd_mgr->queue_sz--;
 
     cmd->flags |= RWNX_CMD_FLAG_DONE;
-    if (cmd->flags & RWNX_CMD_FLAG_NONBLOCK) {
-        cmd_free(cmd);
-    } else if (RWNX_CMD_WAIT_COMPLETE(cmd->flags)) {
+    if (RWNX_CMD_WAIT_COMPLETE(cmd->flags)) {
         cmd->result = 0;
         complete(&cmd->complete);
     }
@@ -51,8 +49,6 @@ static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 
 static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
-    bool defer_push = false;
-    bool nonblock = cmd->flags & RWNX_CMD_FLAG_NONBLOCK;
     struct lmac_msg *msg;
     unsigned long tout;
     long wait_ret;
@@ -67,36 +63,20 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
         return -EPIPE;
     }
 
-    if (!list_empty(&cmd_mgr->cmds)) {
-        struct rwnx_cmd *last;
-
-        if (cmd_mgr->queue_sz == cmd_mgr->max_queue_sz) {
-            AICWFDBG(LOGERROR, "Too many cmds (%d) already queued\n",
-                     cmd_mgr->max_queue_sz);
-            spin_unlock_bh(&cmd_mgr->lock);
-            cmd_free(cmd);
-            return -ENOMEM;
-        }
-        last = list_entry(cmd_mgr->cmds.prev, struct rwnx_cmd, list);
-        if (last->flags & (RWNX_CMD_FLAG_WAIT_ACK | RWNX_CMD_FLAG_WAIT_PUSH))
-            defer_push = true;
-    }
-
-    if (defer_push) {
-        AICWFDBG(LOGERROR, "ERR: never defer push!!!!\n");
+    if (cmd_mgr->queue_sz == cmd_mgr->max_queue_sz) {
+        AICWFDBG(LOGERROR, "Too many cmds (%d) already queued\n",
+                 cmd_mgr->max_queue_sz);
         spin_unlock_bh(&cmd_mgr->lock);
         cmd_free(cmd);
-        return -EAGAIN;
+        return -ENOMEM;
     }
 
     if (cmd->flags & RWNX_CMD_FLAG_REQ_CFM)
         cmd->flags |= RWNX_CMD_FLAG_WAIT_CFM;
 
     cmd->tkn = cmd_mgr->next_tkn++;
-    cmd->result = nonblock ? 0 : -EINTR;
-
-    if (!nonblock)
-        init_completion(&cmd->complete);
+    cmd->result = -EINTR;
+    init_completion(&cmd->complete);
 
     msg = cmd->a2e_msg;
     cmd->a2e_msg = NULL;
@@ -108,29 +88,21 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
                      sizeof(struct lmac_msg) + msg->param_len);
     kfree(msg);
 
-    if (nonblock)
-        return 0;
-
     tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
     wait_ret = wait_for_completion_killable_timeout(&cmd->complete, tout);
-    if (wait_ret <= 0) {
+    spin_lock_bh(&cmd_mgr->lock);
+    if (wait_ret <= 0 && !(cmd->flags & RWNX_CMD_FLAG_DONE)) {
         ret = wait_ret ? wait_ret : -ETIMEDOUT;
         if (!wait_ret)
-            AICWFDBG(LOGERROR, "cmd timed-out\n");
-        else
-            AICWFDBG(LOGERROR, "cmd wait interrupted\n");
-
-        cmd_dump(cmd);
-        spin_lock_bh(&cmd_mgr->lock);
-        if (!wait_ret)
             cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-        if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-            cmd->result = ret;
-            cmd_complete(cmd_mgr, cmd);
-        }
+        cmd->result = ret;
+        cmd_complete(cmd_mgr, cmd);
         spin_unlock_bh(&cmd_mgr->lock);
+        AICWFDBG(LOGERROR, "cmd %s\n", wait_ret ? "wait interrupted" : "timed-out");
+        cmd_dump(cmd);
     } else {
         ret = cmd->result;
+        spin_unlock_bh(&cmd_mgr->lock);
     }
     cmd_free(cmd);
     return ret;
@@ -221,10 +193,7 @@ static void cmd_mgr_drain(struct rwnx_cmd_mgr *cmd_mgr)
         cmd_mgr->queue_sz--;
         cur->flags |= RWNX_CMD_FLAG_DONE;
         cur->result = -ECANCELED;
-        if (cur->flags & RWNX_CMD_FLAG_NONBLOCK)
-            cmd_free(cur);
-        else
-            complete(&cur->complete);
+        complete(&cur->complete);
     }
     spin_unlock_bh(&cmd_mgr->lock);
 }
