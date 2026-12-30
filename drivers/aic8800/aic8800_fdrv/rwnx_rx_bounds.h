@@ -20,6 +20,10 @@ static inline bool rwnx_scan_ind_in_bounds(unsigned int payload_offset,
 	       payload_offset + len <= param_len;
 }
 
-
+/* CMD_RSP body is struct ipc_e2a_msg: 12-byte header, le16 param_len at 6. */
+static inline bool rwnx_cmd_rsp_valid(const u8 *body, unsigned int len)
+{
+	return len >= 12 && (u16)(body[6] | body[7] << 8) <= len - 12;
+}
 
 #endif /* _RWNX_RX_BOUNDS_H_ */

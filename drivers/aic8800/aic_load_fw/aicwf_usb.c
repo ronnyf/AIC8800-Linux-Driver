@@ -167,6 +167,8 @@ static void aicwf_usb_rx_complete(struct urb *urb)
             spin_unlock_irqrestore(&rx_priv->rxqlock, flags);
             usb_err("rx_priv->rxq is over flow!!!\n");
             aicwf_dev_skb_free(skb);
+            aicwf_usb_rx_buf_put(usb_dev, usb_buf);
+            schedule_work(&usb_dev->rx_urb_work);
             return;
         }
         spin_unlock_irqrestore(&rx_priv->rxqlock, flags);
