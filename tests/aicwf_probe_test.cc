@@ -31,7 +31,7 @@ TEST(AicwfPairingIds, CapsAtEightWithoutOverwritingOutput) {
 	for (auto &id : out)
 		id = 0xdeadbeef;
 
-	EXPECT_EQ(8, aicwf_parse_pairing_ids(ids, out, 8));
+	EXPECT_EQ(8, aicwf_parse_pairing_ids(ids, out, 9));
 	for (int i = 0; i < 8; i++)
 		EXPECT_EQ(i + 1, out[i]);
 	EXPECT_EQ(0xdeadbeef, out[8]);
