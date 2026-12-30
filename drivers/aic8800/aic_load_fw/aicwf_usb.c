@@ -1406,6 +1406,8 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
             rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF04, ble_scan_wakeup_reboot_time);//reboot time
             paring_id_num = aicwf_parse_pairing_ids(paringid, paring_ids,
 							 AICWF_PAIRING_IDS_MAX);
+            if (!paring_id_num && paringid[0])
+                AICWFDBG(LOGERROR, "invalid pairing IDs\n");
             for(i = 0; i < paring_id_num; i++){
                 AICWFDBG(LOGINFO, "paring_ids[%d]:0x%X \r\n", i, paring_ids[i]);
                 rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF08 + (4 * i), paring_ids[i]);
@@ -1430,9 +1432,10 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
 */
             struct ble_wakeup_param_t* wakeup_param = (struct ble_wakeup_param_t*)kmalloc(sizeof(struct ble_wakeup_param_t), GFP_KERNEL);
             uint32_t *write_blocks = (uint32_t *)wakeup_param;
+            int alloc_ret = aicbt_ble_wakeup_alloc_result(wakeup_param);
 
-            if (!wakeup_param)
-                return -ENOMEM;
+            if (alloc_ret)
+                return alloc_ret;
 
             AICWFDBG(LOGINFO, "%s ble scan wakeup \r\n", __func__);
 
@@ -1555,7 +1558,7 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
 				wakeup_param->ad_filter[4].wl_addr.addr[5] = 0;
 			}
 
-            for(i = 0; i < (sizeof(struct ble_wakeup_param_t)/4); i++){
+            for(i = 0; i < aicbt_ble_wakeup_word_count(sizeof(struct ble_wakeup_param_t)); i++){
                 AICWFDBG(LOGINFO, "write_blocks[%d]:0x%08X \r\n", i, write_blocks[i]);
                 rwnx_send_dbg_mem_write_req(usb_dev, 0x15FE00 + (4 * i), write_blocks[i]);
             }

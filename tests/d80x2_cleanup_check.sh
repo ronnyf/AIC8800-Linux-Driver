@@ -4,6 +4,7 @@ set -eu
 loadfw=$1
 d80x2=$loadfw/aic_compat_8800d80x2.c
 d80=$loadfw/aic_compat_8800d80.c
+usb=$loadfw/aicwf_usb.c
 
 fn() {
 	awk -v f="$1" '$0 ~ "^(static )?[a-z].* " f "\\(" && !/;/ {p=1} p {print} p && /^}/ {exit}' "$2" |
@@ -32,7 +33,20 @@ echo "$body" | awk '
 	END { exit bad }
 ' || fail 'early exit leaks patch table'
 
-for f in "$d80x2" "$d80"; do
+pairing=$(fn aicfw_download_fw_8800 "$usb")
+test -n "$pairing" || fail 'aicfw_download_fw_8800 not found'
+echo "$pairing" | grep -Fq 'kmalloc(sizeof(uint32_t) * AICWF_PAIRING_IDS_MAX, GFP_KERNEL)' \
+	|| fail 'pairing-ID allocation size is not capped'
+echo "$pairing" | grep -Fq 'if (!paring_ids)' \
+	|| fail 'pairing-ID allocation NULL check is missing'
+echo "$pairing" | grep -Fq 'AICWF_PAIRING_IDS_MAX);' \
+	|| fail 'pairing-ID parser capacity is not capped'
+echo "$pairing" | grep -Fq 'if (!paring_id_num && paringid[0])' \
+	|| fail 'nonempty invalid pairing input is not detected'
+echo "$pairing" | grep -Fq 'AICWFDBG(LOGERROR, "invalid pairing IDs\n");' \
+	|| fail 'invalid pairing input is not logged'
+
+for f in "$d80x2" "$d80" "$usb"; do
 	grep -q 'aicbt_ble_wakeup_alloc_result(wakeup_param)' "$f" \
 		|| fail "$f: BLE allocation check is not using the helper"
 	grep -q 'aicbt_ble_wakeup_word_count(sizeof(struct ble_wakeup_param_t))' "$f" \

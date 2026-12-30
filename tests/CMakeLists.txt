@@ -106,7 +106,7 @@ add_test(NAME aicwf_usb_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/aicwf_usb_structural_check.sh
 		${LOADFW_DIR}/aicwf_usb.c)
 
-foreach(case_name order failures second-deinit)
+foreach(case_name order failures rx-deinit second-deinit)
 	add_test(NAME aic_txrxif_${case_name}_check
 		COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/aic_txrxif_structural_check.sh
 			${LOADFW_DIR}/aic_txrxif.c ${case_name})

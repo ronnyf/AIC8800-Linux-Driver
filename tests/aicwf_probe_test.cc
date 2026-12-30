@@ -14,6 +14,7 @@ TEST(AicwfProbeErrno, PreservesNegativeErrors) {
 }
 
 TEST(AicwfProbeErrno, MapsNonNegativeStatusToEIO) {
+	EXPECT_EQ(-EIO, aicwf_probe_errno(-1, 0));
 	EXPECT_EQ(-EIO, aicwf_probe_errno(0, 0));
 	EXPECT_EQ(-EIO, aicwf_probe_errno(1, 0));
 }
@@ -35,6 +36,16 @@ TEST(AicwfPairingIds, CapsAtEightWithoutOverwritingOutput) {
 	for (int i = 0; i < 8; i++)
 		EXPECT_EQ(i + 1, out[i]);
 	EXPECT_EQ(0xdeadbeef, out[8]);
+}
+
+TEST(AicwfPairingIds, AcceptsOneTrailingNewline) {
+	u32 out[2] = { 0, 0 };
+
+	EXPECT_EQ(1, aicwf_parse_pairing_ids("0001\n", out, 8));
+	EXPECT_EQ(1, out[0]);
+	EXPECT_EQ(2, aicwf_parse_pairing_ids("0001,0002\n", out, 8));
+	EXPECT_EQ(2, out[1]);
+	EXPECT_EQ(0, aicwf_parse_pairing_ids("0001\n\n", out, 8));
 }
 
 TEST(AicwfPairingIds, HonorsCapacityAndRejectsMalformedInput) {

@@ -9,7 +9,7 @@ int aicwf_probe_errno(int ret, int ble_scan_testmode)
 	if (ret == -1 && ble_scan_testmode)
 		return -ENODEV;
 
-	return ret < 0 ? ret : -EIO;
+	return ret < -1 ? ret : -EIO;
 }
 
 static int aicwf_hex_digit(char c)
@@ -32,6 +32,8 @@ int aicwf_parse_pairing_ids(const char *ids, u32 *out, int capacity)
 		return 0;
 
 	len = strlen(ids);
+	if (len && ids[len - 1] == '\n')
+		len--;
 	while (pos < len && count < AICWF_PAIRING_IDS_MAX &&
 	       count < capacity) {
 		u32 value = 0;

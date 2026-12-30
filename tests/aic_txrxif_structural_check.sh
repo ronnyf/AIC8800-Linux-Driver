@@ -11,7 +11,9 @@ fail() { echo "$*" >&2; exit 1; }
 
 init=$(fn aicwf_bus_init "$txrx")
 deinit=$(fn aicwf_bus_deinit "$txrx")
-test -n "$init" && test -n "$deinit" || fail "bus functions not found"
+rx_deinit=$(fn aicwf_rx_deinit "$txrx")
+test -n "$init" && test -n "$deinit" && test -n "$rx_deinit" \
+	|| fail "bus functions not found"
 
 case "$case_name" in
 order)
@@ -30,7 +32,25 @@ failures)
 		|| fail "bustx ERR_PTR is not cleared"
 	test "$(echo "$init" | grep -c 'bus_if->busrx_thread  = NULL;')" -eq 1 \
 		|| fail "busrx ERR_PTR is not cleared"
+	test "$(echo "$init" | grep -c 'ret = -ENOMEM;')" -eq 3 \
+		|| fail "allocation/thread failures must return -ENOMEM"
+	test "$(echo "$init" | grep -c 'return -ENODEV;')" -eq 2 \
+		|| fail "invalid device/bus must return -ENODEV"
 	echo "$init" | grep -q 'if (ret)' || fail "thread failures do not enter cleanup"
+	echo "$deinit" | awk '
+	/if \(bus_if->bustx_thread\)/ { tx=NR }
+	/if \(bus_if->busrx_thread\)/ { rx=NR }
+	/kthread_stop\(bus_if->bustx_thread\)/ { txs=NR }
+	/kthread_stop\(bus_if->busrx_thread\)/ { rxs=NR }
+	END { exit !(tx && rx && txs && rxs && tx < txs && rx < rxs) }
+	' || fail "thread stops must be guarded against ERR_PTR/NULL"
+	;;
+rx-deinit)
+	echo "$rx_deinit" | grep -A2 'if (!rx_priv)' | grep -q 'return;' \
+		|| fail "rx_deinit NULL guard is missing"
+	if echo "$rx_deinit" | grep -q 'kthread_stop'; then
+		fail "rx_deinit must not stop the bus thread"
+	fi
 	;;
 second-deinit)
 	echo "$deinit" | awk '
