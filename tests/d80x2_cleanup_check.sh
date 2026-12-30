@@ -43,7 +43,7 @@ echo "$pairing" | grep -Fq 'AICWF_PAIRING_IDS_MAX);' \
 	|| fail 'pairing-ID parser capacity is not capped'
 echo "$pairing" | grep -Fq 'if (!paring_id_num && paringid[0])' \
 	|| fail 'nonempty invalid pairing input is not detected'
-echo "$pairing" | grep -Fq 'AICWFDBG(LOGERROR, "invalid pairing IDs\n");' \
+printf '%s\n' "$pairing" | grep -Fq 'AICWFDBG(LOGERROR, "invalid pairing IDs\n");' \
 	|| fail 'invalid pairing input is not logged'
 
 for f in "$d80x2" "$d80" "$usb"; do
