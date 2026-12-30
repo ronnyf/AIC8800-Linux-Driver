@@ -12,6 +12,7 @@
 
 #include <linux/string.h>
 #include "rwnx_msg_tx.h"
+#include "rwnx_tx_guard.h"
 #include "rwnx_mod_params.h"
 #include "reg_access.h"
 #include "rwnx_compat.h"
@@ -3281,6 +3282,7 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
 	u8 *ht_mcs = (u8 *)&link_sta_params->ht_capa->mcs;
 
     int i;
+    u8 rate_len;
     struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[inst_nbr];
     #if (defined CONFIG_HE_FOR_OLD_KERNEL) || (defined CONFIG_VHT_FOR_OLD_KERNEL)
     struct aic_sta *sta = &rwnx_hw->aic_table[rwnx_vif->ap.aic_index];
@@ -3310,8 +3312,10 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
     /* Set parameters for the MM_STA_ADD_REQ message */
     memcpy(&(req->mac_addr.array[0]), mac, ETH_ALEN);
 
-	req->rate_set.length = link_sta_params->supported_rates_len;;
-	for (i = 0; i < link_sta_params->supported_rates_len; i++)
+	rate_len = rwnx_tx_rate_len(link_sta_params->supported_rates_len,
+				    MAC_RATESET_LEN);
+	req->rate_set.length = rate_len;
+	for (i = 0; i < rate_len; i++)
 		req->rate_set.array[i] = link_sta_params->supported_rates[i];
 
     req->flags = 0;
@@ -4687,8 +4691,10 @@ int rwnx_send_rftest_req(struct rwnx_hw *rwnx_hw, u32_l cmd, u32_l argc, u8_l *a
     if (!mem_rftest_cmd_req)
         return -ENOMEM;
 
-    if(argc > 30)
+    if (argc > 30) {
+        rwnx_msg_free(rwnx_hw, mem_rftest_cmd_req);
         return -ENOMEM;
+    }
 
     /* Set parameters for the DBG_MEM_MASK_WRITE_REQ message */
     mem_rftest_cmd_req->cmd = cmd;

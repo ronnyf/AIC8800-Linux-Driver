@@ -13,6 +13,7 @@
 
 #include "rwnx_defs.h"
 #include "rwnx_tx.h"
+#include "rwnx_tx_guard.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_mesh.h"
 #include "rwnx_events.h"
@@ -701,8 +702,6 @@ static void rwnx_tx_retry(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
     struct rwnx_sw_txhdr *sw_txhdr = txhdr->sw_hdr;
     struct tx_cfm_tag *cfm = &txhdr->hw_hdr.cfm;
     struct rwnx_txq *txq = sw_txhdr->txq;
-    int peek_off = offsetof(struct rwnx_hw_txhdr, cfm);
-    int peek_len = sizeof(((struct rwnx_hw_txhdr *)0)->cfm);
 
     if (!sw_retry) {
         /* update sw desc */
@@ -726,12 +725,6 @@ static void rwnx_tx_retry(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
     sw_txhdr->desc.host.flags &= ~TXU_CNTRL_MORE_DATA;
 
     cfm->status.value = 0;
-    dma_sync_single_for_device(rwnx_hw->dev, sw_txhdr->dma_addr + peek_off,
-                               peek_len, DMA_BIDIRECTIONAL);
-
-    txq->credits++;
-    if (txq->credits > 0)
-        rwnx_txq_start(txq, RWNX_TXQ_STOP_FULL);
 
     /* Queue the buffer */
     rwnx_txq_queue_skb(skb, txq, rwnx_hw, true);
@@ -1053,6 +1046,9 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	sta = rwnx_get_tx_priv(rwnx_vif, skb, &tid);
 	if (!sta)
 		goto free;
+	if (!rwnx_tx_dest_valid(RWNX_VIF_TYPE(rwnx_vif), rwnx_vif->use_4addr,
+				sta->mac_addr, eth_t.h_dest))
+		goto free;
 
 	txq = rwnx_txq_sta_get(sta, tid, rwnx_hw);
 	if (txq->idx == TXQ_INACTIVE)
@@ -1158,6 +1154,11 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
 	spin_lock_bh(&rwnx_hw->tx_lock);
+	if (txq->idx == TXQ_INACTIVE) {
+		spin_unlock_bh(&rwnx_hw->tx_lock);
+		kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
+		goto free;
+	}
 	if (rwnx_txq_queue_skb(skb, txq, rwnx_hw, false))
 		rwnx_hwq_process(rwnx_hw, txq->hwq);
 	spin_unlock_bh(&rwnx_hw->tx_lock);
@@ -1248,6 +1249,9 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     /* Get the STA id and TID information */
     sta = rwnx_get_tx_priv(rwnx_vif, skb, &tid);
     if (!sta)
+        goto free;
+    if (!rwnx_tx_dest_valid(RWNX_VIF_TYPE(rwnx_vif), rwnx_vif->use_4addr,
+                            sta->mac_addr, eth_t.h_dest))
         goto free;
 
     txq = rwnx_txq_sta_get(sta, tid, rwnx_hw);
@@ -1353,6 +1357,11 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
     spin_lock_bh(&rwnx_hw->tx_lock);
+    if (txq->idx == TXQ_INACTIVE) {
+        spin_unlock_bh(&rwnx_hw->tx_lock);
+        kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
+        goto free;
+    }
     if (rwnx_txq_queue_skb(skb, txq, rwnx_hw, false))
         rwnx_hwq_process(rwnx_hw, txq->hwq);
     spin_unlock_bh(&rwnx_hw->tx_lock);
@@ -1576,6 +1585,12 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     //----------------------------------------------------------------------
 
     spin_lock_bh(&rwnx_hw->tx_lock);
+    if (txq->idx == TXQ_INACTIVE) {
+        spin_unlock_bh(&rwnx_hw->tx_lock);
+        kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
+        dev_kfree_skb(skb);
+        return -EBUSY;
+    }
 	AICWFDBG(LOGDEBUG, "%s sta:%p skb:%p desc->host.staid:%d \r\n", __func__, sta, skb, desc->host.staid);
     if (rwnx_txq_queue_skb(skb, txq, rwnx_hw, false))
         rwnx_hwq_process(rwnx_hw, txq->hwq);
@@ -1926,6 +1941,12 @@ netdev_tx_t rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *d
     desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
     spin_lock_bh(&rwnx_hw->tx_lock);
+    if (txq->idx == TXQ_INACTIVE) {
+        spin_unlock_bh(&rwnx_hw->tx_lock);
+        kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
+        dev_kfree_skb(skb_mgmt);
+        goto free_tag;
+    }
     AICWFDBG(LOGTRACE, "%s send data\r\n", __func__);
     if (rwnx_txq_queue_skb(skb_mgmt, txq, rwnx_hw, false))
         rwnx_hwq_process(rwnx_hw, txq->hwq);
