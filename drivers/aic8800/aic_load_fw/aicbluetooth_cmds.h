@@ -18,9 +18,7 @@
 
 #define RWNX_80211_CMD_TIMEOUT_MS    2000//500//300
 
-#define RWNX_CMD_FLAG_NONBLOCK      BIT(0)
 #define RWNX_CMD_FLAG_REQ_CFM       BIT(1)
-#define RWNX_CMD_FLAG_WAIT_PUSH     BIT(2)
 #define RWNX_CMD_FLAG_WAIT_ACK      BIT(3)
 #define RWNX_CMD_FLAG_WAIT_CFM      BIT(4)
 #define RWNX_CMD_FLAG_DONE          BIT(5)
@@ -81,10 +79,11 @@ struct rwnx_cmd {
     lmac_msg_id_t reqid;
     struct rwnx_cmd_a2emsg *a2e_msg;
     char *e2a_msg;
+    size_t e2a_msg_len;
     u32 tkn;
     u16 flags;
     struct completion complete;
-    u32 result;
+    int result;
 };
 
 struct aic_usb_dev;

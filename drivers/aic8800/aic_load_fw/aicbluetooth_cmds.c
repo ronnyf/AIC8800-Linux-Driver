@@ -26,6 +26,12 @@ static void cmd_dump(const struct rwnx_cmd *cmd)
              cmd->tkn, cmd->flags, cmd->result, cmd->id, cmd->reqid);
 }
 
+static void cmd_free(struct rwnx_cmd *cmd)
+{
+    kfree(cmd->a2e_msg);
+    kfree(cmd);
+}
+
 static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
     //printk("cmdcmp\n");
@@ -35,90 +41,71 @@ static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
     cmd_mgr->queue_sz--;
 
     cmd->flags |= RWNX_CMD_FLAG_DONE;
-    if (cmd->flags & RWNX_CMD_FLAG_NONBLOCK) {
-        kfree(cmd);
-    } else {
-        if (RWNX_CMD_WAIT_COMPLETE(cmd->flags)) {
-            cmd->result = 0;
-            complete(&cmd->complete);
-        }
+    if (RWNX_CMD_WAIT_COMPLETE(cmd->flags)) {
+        cmd->result = 0;
+        complete(&cmd->complete);
     }
 }
 
 static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
-    bool defer_push = false;
+    struct lmac_msg *msg;
+    unsigned long tout;
+    long wait_ret;
+    int ret;
 
     spin_lock_bh(&cmd_mgr->lock);
 
     if (cmd_mgr->state == RWNX_CMD_MGR_STATE_CRASHED) {
         AICWFDBG(LOGERROR, "cmd queue crashed\n");
-        cmd->result = -EPIPE;
         spin_unlock_bh(&cmd_mgr->lock);
+        cmd_free(cmd);
         return -EPIPE;
     }
 
-    if (!list_empty(&cmd_mgr->cmds)) {
-        struct rwnx_cmd *last;
-
-        if (cmd_mgr->queue_sz == cmd_mgr->max_queue_sz) {
-            AICWFDBG(LOGERROR, "Too many cmds (%d) already queued\n",
-                     cmd_mgr->max_queue_sz);
-            cmd->result = -ENOMEM;
-            spin_unlock_bh(&cmd_mgr->lock);
-            return -ENOMEM;
-        }
-        last = list_entry(cmd_mgr->cmds.prev, struct rwnx_cmd, list);
-        if (last->flags & (RWNX_CMD_FLAG_WAIT_ACK | RWNX_CMD_FLAG_WAIT_PUSH)) {
-            cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
-            defer_push = true;
-        }
+    if (cmd_mgr->queue_sz == cmd_mgr->max_queue_sz) {
+        AICWFDBG(LOGERROR, "Too many cmds (%d) already queued\n",
+                 cmd_mgr->max_queue_sz);
+        spin_unlock_bh(&cmd_mgr->lock);
+        cmd_free(cmd);
+        return -ENOMEM;
     }
 
     if (cmd->flags & RWNX_CMD_FLAG_REQ_CFM)
         cmd->flags |= RWNX_CMD_FLAG_WAIT_CFM;
 
-    cmd->tkn    = cmd_mgr->next_tkn++;
+    cmd->tkn = cmd_mgr->next_tkn++;
     cmd->result = -EINTR;
+    init_completion(&cmd->complete);
 
-    if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK))
-        init_completion(&cmd->complete);
-
+    msg = cmd->a2e_msg;
+    cmd->a2e_msg = NULL;
     list_add_tail(&cmd->list, &cmd_mgr->cmds);
     cmd_mgr->queue_sz++;
     spin_unlock_bh(&cmd_mgr->lock);
 
-    if (!defer_push) {
-        //printk("queue:id=%x, param_len=%u\n",cmd->a2e_msg->id, cmd->a2e_msg->param_len);
-        aicwf_set_cmd_tx((void *)(cmd_mgr->usbdev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-        kfree(cmd->a2e_msg);
-    } else {
-        AICWFDBG(LOGERROR, "ERR: never defer push!!!!\n");
-        return 0;
-    }
+    aicwf_set_cmd_tx((void *)(cmd_mgr->usbdev), msg,
+                     sizeof(struct lmac_msg) + msg->param_len);
+    kfree(msg);
 
-    if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK)) {
-        unsigned long tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
-        if (!wait_for_completion_killable_timeout(&cmd->complete, tout)) {
-            AICWFDBG(LOGERROR, "cmd timed-out\n");
-
-            cmd_dump(cmd);
-            spin_lock_bh(&cmd_mgr->lock);
+    tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
+    wait_ret = wait_for_completion_killable_timeout(&cmd->complete, tout);
+    spin_lock_bh(&cmd_mgr->lock);
+    if (wait_ret <= 0 && !(cmd->flags & RWNX_CMD_FLAG_DONE)) {
+        ret = wait_ret ? wait_ret : -ETIMEDOUT;
+        if (!wait_ret)
             cmd_mgr->state = RWNX_CMD_MGR_STATE_CRASHED;
-            if (!(cmd->flags & RWNX_CMD_FLAG_DONE)) {
-                cmd->result = -ETIMEDOUT;
-                cmd_complete(cmd_mgr, cmd);
-            }
-            spin_unlock_bh(&cmd_mgr->lock);
-        }
-        else{
-            kfree(cmd);
-        }
+        cmd->result = ret;
+        cmd_complete(cmd_mgr, cmd);
+        spin_unlock_bh(&cmd_mgr->lock);
+        AICWFDBG(LOGERROR, "cmd %s\n", wait_ret ? "wait interrupted" : "timed-out");
+        cmd_dump(cmd);
     } else {
-        cmd->result = 0;
+        ret = cmd->result;
+        spin_unlock_bh(&cmd_mgr->lock);
     }
-
-    return 0;
+    cmd_free(cmd);
+    return ret;
 }
 
 static int cmd_mgr_run_callback(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd,
@@ -158,8 +145,14 @@ static int cmd_mgr_msgind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd_e2amsg *
                     msg->param_len = RWNX_CMD_E2AMSG_LEN_MAX;
                 }
 
-                if (cmd->e2a_msg && msg->param_len)
-                    memcpy(cmd->e2a_msg, &msg->param, msg->param_len);
+                if (cmd->e2a_msg && msg->param_len) {
+                    size_t len = msg->param_len;
+
+                    if (len > cmd->e2a_msg_len)
+                        len = cmd->e2a_msg_len;
+                    if (len)
+                        memcpy(cmd->e2a_msg, &msg->param, len);
+                }
 
                 if (RWNX_CMD_WAIT_COMPLETE(cmd->flags))
                     cmd_complete(cmd_mgr, cmd);
@@ -198,8 +191,9 @@ static void cmd_mgr_drain(struct rwnx_cmd_mgr *cmd_mgr)
     list_for_each_entry_safe(cur, nxt, &cmd_mgr->cmds, list) {
         list_del(&cur->list);
         cmd_mgr->queue_sz--;
-        if (!(cur->flags & RWNX_CMD_FLAG_NONBLOCK))
-            complete(&cur->complete);
+        cur->flags |= RWNX_CMD_FLAG_DONE;
+        cur->result = -ECANCELED;
+        complete(&cur->complete);
     }
     spin_unlock_bh(&cmd_mgr->lock);
 }
@@ -299,43 +293,40 @@ static void rwnx_msg_free(struct lmac_msg *msg, const void *msg_params)
 
 
 static int rwnx_send_msg(struct aic_usb_dev *usbdev, const void *msg_params,
-                         int reqcfm, lmac_msg_id_t reqid, void *cfm)
+                         int reqcfm, lmac_msg_id_t reqid, void *cfm,
+                         size_t cfm_len)
 {
     struct lmac_msg *msg;
     struct rwnx_cmd *cmd;
-    bool nonblock;
-    int ret = 0;
 
     msg = container_of((void *)msg_params, struct lmac_msg, param);
-    if(usbdev->bus_if->state == BUS_DOWN_ST) {
+    if (usbdev->bus_if->state == BUS_DOWN_ST) {
         rwnx_msg_free(msg, msg_params);
         AICWFDBG(LOGERROR, "bus is down\n");
+        return -EIO;
+    }
+
+    if (!reqcfm) {
+        aicwf_set_cmd_tx((void *)usbdev, msg,
+                         sizeof(struct lmac_msg) + msg->param_len);
+        rwnx_msg_free(msg, msg_params);
         return 0;
     }
 
-    nonblock = 0;
-    cmd = kzalloc(sizeof(struct rwnx_cmd), nonblock ? GFP_ATOMIC : GFP_KERNEL);
-    cmd->result  = -EINTR;
-    cmd->id      = msg->id;
-    cmd->reqid   = reqid;
+    cmd = kzalloc(sizeof(*cmd), GFP_KERNEL);
+    if (!cmd) {
+        rwnx_msg_free(msg, msg_params);
+        return -ENOMEM;
+    }
+    cmd->result = -EINTR;
+    cmd->id = msg->id;
+    cmd->reqid = reqid;
     cmd->a2e_msg = msg;
     cmd->e2a_msg = cfm;
-    if (nonblock)
-        cmd->flags = RWNX_CMD_FLAG_NONBLOCK;
-    if (reqcfm)
-        cmd->flags |= RWNX_CMD_FLAG_REQ_CFM;
+    cmd->e2a_msg_len = cfm_len;
+    cmd->flags = RWNX_CMD_FLAG_REQ_CFM;
 
-    if(reqcfm) {
-        cmd->flags &= ~RWNX_CMD_FLAG_WAIT_ACK; // we don't need ack any more
-        ret = usbdev->cmd_mgr.queue(&usbdev->cmd_mgr,cmd);
-    } else {
-        aicwf_set_cmd_tx((void *)(usbdev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-    }
-
-    if(!reqcfm)
-        kfree(cmd);
-
-    return ret;
+    return usbdev->cmd_mgr.queue(&usbdev->cmd_mgr, cmd);
 }
 
 int rwnx_send_dbg_mem_mask_write_req(struct aic_usb_dev *usbdev, u32 mem_addr,
@@ -355,7 +346,8 @@ int rwnx_send_dbg_mem_mask_write_req(struct aic_usb_dev *usbdev, u32 mem_addr,
     mem_mask_write_req->memdata = mem_data;
 
     /* Send the DBG_MEM_MASK_WRITE_REQ message to LMAC FW */
-    return rwnx_send_msg(usbdev, mem_mask_write_req, 1, DBG_MEM_MASK_WRITE_CFM, NULL);
+    return rwnx_send_msg(usbdev, mem_mask_write_req, 1, DBG_MEM_MASK_WRITE_CFM,
+                         NULL, 0);
 }
 
 
@@ -377,7 +369,8 @@ int rwnx_send_dbg_mem_block_write_req(struct aic_usb_dev *usbdev, u32 mem_addr,
     memcpy(mem_blk_write_req->memdata, mem_data, mem_size);
 
     /* Send the DBG_MEM_BLOCK_WRITE_REQ message to LMAC FW */
-    return rwnx_send_msg(usbdev, mem_blk_write_req, 1, DBG_MEM_BLOCK_WRITE_CFM, NULL);
+    return rwnx_send_msg(usbdev, mem_blk_write_req, 1, DBG_MEM_BLOCK_WRITE_CFM,
+                         NULL, 0);
 }
 
 
@@ -386,6 +379,7 @@ int rwnx_send_dbg_mem_read_req(struct aic_usb_dev *usbdev, u32 mem_addr,
 {
     struct dbg_mem_read_req *mem_read_req;
 
+    memset(cfm, 0, sizeof(*cfm));
 
     /* Build the DBG_MEM_READ_REQ message */
     mem_read_req = rwnx_msg_zalloc(DBG_MEM_READ_REQ, TASK_DBG, DRV_TASK_ID,
@@ -397,7 +391,8 @@ int rwnx_send_dbg_mem_read_req(struct aic_usb_dev *usbdev, u32 mem_addr,
     mem_read_req->memaddr = mem_addr;
 
     /* Send the DBG_MEM_READ_REQ message to LMAC FW */
-    return rwnx_send_msg(usbdev, mem_read_req, 1, DBG_MEM_READ_CFM, cfm);
+    return rwnx_send_msg(usbdev, mem_read_req, 1, DBG_MEM_READ_CFM, cfm,
+                         sizeof(*cfm));
 }
 
 
@@ -418,7 +413,7 @@ int rwnx_send_dbg_mem_write_req(struct aic_usb_dev *usbdev, u32 mem_addr, u32 me
     mem_write_req->memdata = mem_data;
 
     /* Send the DBG_MEM_WRITE_REQ message to LMAC FW */
-    return rwnx_send_msg(usbdev, mem_write_req, 1, DBG_MEM_WRITE_CFM, NULL);
+    return rwnx_send_msg(usbdev, mem_write_req, 1, DBG_MEM_WRITE_CFM, NULL, 0);
 }
 
 int rwnx_send_dbg_start_app_req(struct aic_usb_dev *usbdev, u32 boot_addr,
@@ -438,7 +433,7 @@ int rwnx_send_dbg_start_app_req(struct aic_usb_dev *usbdev, u32 boot_addr,
     start_app_req->boottype = boot_type;
 
     /* Send the DBG_START_APP_REQ message to LMAC FW */
-    return rwnx_send_msg(usbdev, start_app_req, 0, 0, NULL);
+    return rwnx_send_msg(usbdev, start_app_req, 0, 0, NULL, 0);
 }
 
 void rwnx_rx_handle_msg(struct aic_usb_dev *usbdev, struct ipc_e2a_msg *msg)

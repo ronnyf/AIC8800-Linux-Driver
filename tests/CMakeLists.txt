@@ -78,6 +78,24 @@ add_test(NAME d80x2_cleanup_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/d80x2_cleanup_check.sh
 		${CMAKE_CURRENT_SOURCE_DIR}/../drivers/aic8800/aic_load_fw)
 
+# Compile the real command manager against narrow host shims. The copy keeps
+# quoted includes from resolving to the kernel-only headers beside the source.
+configure_file(${LOADFW_DIR}/aicbluetooth_cmds.c
+	${CMAKE_CURRENT_BINARY_DIR}/src/aicbluetooth_cmds.c COPYONLY)
+
+add_executable(cmd_mgr_test cmd_mgr_test.cc
+	${CMAKE_CURRENT_BINARY_DIR}/src/aicbluetooth_cmds.c)
+target_include_directories(cmd_mgr_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
+target_compile_definitions(cmd_mgr_test PRIVATE AIC8800_TEST_ALLOC)
+target_compile_options(cmd_mgr_test PRIVATE
+	-fsanitize=address -fno-omit-frame-pointer)
+target_link_options(cmd_mgr_test PRIVATE -fsanitize=address)
+target_link_libraries(cmd_mgr_test PRIVATE GTest::gtest_main)
+add_test(NAME cmd_mgr_test COMMAND cmd_mgr_test)
+set_tests_properties(cmd_mgr_test PROPERTIES
+	ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1")
+
 add_executable(rxbuff_pool_test rxbuff_pool_test.cc
 	${LOADFW_DIR}/aic_rxbuff_pool.c)
 target_include_directories(rxbuff_pool_test PRIVATE
