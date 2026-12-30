@@ -28,6 +28,7 @@
 #include <linux/timer.h>
 #include <linux/rculist.h>
 #include "rwnx_defs.h"
+#include "rwnx_lifecycle_helper.h"
 #include "rwnx_fw_idx.h"
 #include "rwnx_msg_tx.h"
 #include "reg_access.h"
@@ -2290,7 +2291,6 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
     }
 #endif
 
-    vif->wdev.iftype = type;
     if (type == NL80211_IFTYPE_P2P_CLIENT || type == NL80211_IFTYPE_P2P_GO){
         p2p = true;
     }
@@ -2330,7 +2330,7 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 		memset(vif->key, 0, sizeof(vif->key));
 		AICWFDBG(LOGINFO, "change_if from %d \n", vif->vif_index);
 	    ret = rwnx_send_add_if(vif->rwnx_hw, vif->wdev.address,
-	                           RWNX_VIF_TYPE(vif), p2p, &add_if_cfm);
+	                           type, p2p, &add_if_cfm);
         if (!ret && add_if_cfm.status != 0) {
             AICWFDBG(LOGERROR, "add if status fail\n");
             ret = -EIO;
@@ -2338,23 +2338,50 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
             AICWFDBG(LOGERROR, "add if fail\n");
         }
         if (ret) {
-            vif->wdev.iftype = old_type;
+            struct rwnx_iface_state before = {
+                .iftype = vif->wdev.iftype,
+                .up = vif->up,
+                .vif_index = vif->vif_index,
+                .monitor_vif = vif->rwnx_hw->monitor_vif,
+                .vif_started = vif->rwnx_hw->vif_started,
+            };
+            struct rwnx_iface_state next =
+                rwnx_iface_add_if_result(&before, type, add_if_cfm.inst_nbr,
+                                         false, RWNX_INVALID_VIF);
+
+            vif->wdev.iftype = next.iftype;
             spin_lock_bh(&vif->rwnx_hw->cb_lock);
-            vif->up = false;
-            if (vif->rwnx_hw->monitor_vif == vif->vif_index)
-                vif->rwnx_hw->monitor_vif = RWNX_INVALID_VIF;
-            vif->vif_index = RWNX_INVALID_VIF;
+            vif->up = next.up;
+            vif->rwnx_hw->monitor_vif = next.monitor_vif;
+            vif->vif_index = next.vif_index;
+            vif->rwnx_hw->vif_started = next.vif_started;
             spin_unlock_bh(&vif->rwnx_hw->cb_lock);
             return ret;
         }
 
+            struct rwnx_iface_state before = {
+                .iftype = vif->wdev.iftype,
+                .up = vif->up,
+                .vif_index = vif->vif_index,
+                .monitor_vif = vif->rwnx_hw->monitor_vif,
+                .vif_started = vif->rwnx_hw->vif_started,
+            };
+            struct rwnx_iface_state next =
+                rwnx_iface_add_if_result(&before, type, add_if_cfm.inst_nbr,
+                                         true, RWNX_INVALID_VIF);
+
 		AICWFDBG(LOGINFO, "change_if to %d \n", add_if_cfm.inst_nbr);
 	    /* Save the index retrieved from LMAC */
 	    spin_lock_bh(&vif->rwnx_hw->cb_lock);
-	    vif->vif_index = add_if_cfm.inst_nbr;
-	    vif->rwnx_hw->vif_table[add_if_cfm.inst_nbr] = vif;
+            vif->wdev.iftype = next.iftype;
+	    vif->vif_index = next.vif_index;
+            vif->rwnx_hw->vif_started = next.vif_started;
+	    vif->rwnx_hw->vif_table[next.vif_index] = vif;
 	    spin_unlock_bh(&vif->rwnx_hw->cb_lock);
 	}
+
+    if (!vif->up)
+        vif->wdev.iftype = type;
 
     // Reset to default case (i.e. not monitor)
     dev->type = ARPHRD_ETHER;
@@ -2815,9 +2842,12 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
     struct sm_connect_cfm sm_connect_cfm;
     int error = 0;
-    int prev_state = atomic_read(&rwnx_vif->drv_conn_state);
-    bool prev_is_roam = rwnx_vif->sta.is_roam;
-    int p2p_connected = rwnx_hw->is_p2p_connected;
+    struct rwnx_connect_state prev = {
+        .drv_conn_state = atomic_read(&rwnx_vif->drv_conn_state),
+        .is_roam = rwnx_vif->sta.is_roam,
+        .p2p_connected = rwnx_hw->is_p2p_connected,
+    };
+    struct rwnx_connect_state restored;
     int is_wep = ((sme->crypto.cipher_group == WLAN_CIPHER_SUITE_WEP40) ||
 	                (sme->crypto.cipher_group == WLAN_CIPHER_SUITE_WEP104) ||
 	                (sme->crypto.ciphers_pairwise[0] == WLAN_CIPHER_SUITE_WEP40) ||
@@ -2929,7 +2959,7 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
             error = 0;
             break;
         case CO_BUSY:
-            error = -EINPROGRESS;
+            error = -EBUSY;
             break;
         case CO_OP_IN_PROGRESS:
             error = -EALREADY;
@@ -2943,11 +2973,12 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
         goto error;
     return 0;
 error:
-    rwnx_vif->sta.is_roam = prev_is_roam;
+    restored = rwnx_connect_error_restore(&prev, rwnx_vif->sta.ap != NULL,
+                                          RWNX_DRV_STATUS_DISCONNECTED);
+    rwnx_vif->sta.is_roam = restored.is_roam;
     rwnx_set_conn_state(&rwnx_vif->drv_conn_state,
-                        rwnx_vif->sta.ap ? prev_state :
-                        RWNX_DRV_STATUS_DISCONNECTED);
-    rwnx_hw->is_p2p_connected = p2p_connected;
+                        restored.drv_conn_state);
+    rwnx_hw->is_p2p_connected = restored.p2p_connected;
     return error;
 }
 

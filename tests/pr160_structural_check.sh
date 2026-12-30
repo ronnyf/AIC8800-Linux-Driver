@@ -7,6 +7,7 @@ set -eu
 driver_dir=$1
 main=$driver_dir/rwnx_main.c
 cmds=$driver_dir/rwnx_cmds.c
+msg_tx=$driver_dir/rwnx_msg_tx.c
 
 body() {
 	awk -v name="$1" '
@@ -46,15 +47,48 @@ need "$stop" 'rwnx_roc_end(rwnx_hw, roc_elem);' stop_p2p_device
 
 connect=$(body rwnx_cfg80211_connect "$main")
 test -n "$connect"
-need "$connect" 'bool prev_is_roam = rwnx_vif->sta.is_roam;' connect
-need "$connect" 'rwnx_vif->sta.is_roam = prev_is_roam;' connect
-need "$connect" 'rwnx_vif->sta.ap ? prev_state :' connect
-need "$connect" 'RWNX_DRV_STATUS_DISCONNECTED' connect
+need "$connect" 'struct rwnx_connect_state prev = {' connect
+need "$connect" 'rwnx_connect_error_restore(&prev,' connect
+need "$connect" 'restored.is_roam' connect
+need "$connect" 'restored.drv_conn_state' connect
+need "$connect" 'restored.p2p_connected' connect
+echo "$connect" | awk '
+	/case CO_BUSY:/ { busy=NR }
+	/error = -EBUSY;/ && busy && !errno { errno=NR }
+	END { exit !(busy && errno && busy < errno) }
+' || { echo 'connect: CO_BUSY must return -EBUSY' >&2; exit 1; }
+
+disconnect=$(body rwnx_cfg80211_disconnect "$main")
+test -n "$disconnect"
+need "$disconnect" 'int prev_state = atomic_read(&rwnx_vif->drv_conn_state);' disconnect
+need "$disconnect" 'if (error)' disconnect
+need "$disconnect" 'rwnx_set_conn_state(&rwnx_vif->drv_conn_state, prev_state);' disconnect
 
 change=$(body rwnx_cfg80211_change_iface "$main")
 test -n "$change"
 need "$change" 'netif_running(dev) && vif->vif_index == RWNX_INVALID_VIF' change_iface
 need "$change" 'return -ENETDOWN;' change_iface
+need "$change" 'rwnx_iface_add_if_result(&before,' change_iface
+need "$change" 'false, RWNX_INVALID_VIF' change_iface
+need "$change" 'true, RWNX_INVALID_VIF' change_iface
+echo "$change" | awk '
+	/rwnx_send_add_if\(/ { add=NR }
+	/vif->wdev.iftype = type;/ && !add { early=1 }
+	END { exit early || !add }
+' || { echo 'change_iface: type committed before add_if' >&2; exit 1; }
+
+scan=$(body rwnx_cfg80211_scan "$main")
+test -n "$scan"
+need "$scan" 'rwnx_hw->scan_request = NULL;' scan
+need "$scan" 'rwnx_hw->scanning = 0;' scan
+
+scan_req=$(body rwnx_send_scanu_req "$msg_tx")
+test -n "$scan_req"
+echo "$scan_req" | awk '
+	/rwnx_send_msg\(rwnx_hw, ie_req/ { send=NR }
+	/ie_req = NULL;/ && send && !clear { clear=NR }
+	END { exit !(send && clear && send < clear) }
+' || { echo 'scan_req: ie_req ownership is not cleared after send' >&2; exit 1; }
 
 start_ap=$(body rwnx_cfg80211_start_ap "$main")
 test -n "$start_ap"
@@ -73,6 +107,39 @@ need "$close" 'bus_down = bus_if->state == BUS_DOWN_ST ||' close
 need "$close" 'while (!bus_down &&' close
 need "$close" 'if (bus_down) {' close
 need "$close" 'rwnx_set_conn_state(&rwnx_vif->drv_conn_state, RWNX_DRV_STATUS_DISCONNECTED);' close
+test "$(echo "$close" | grep -c 'if (fw_vif)')" -eq 2 \
+	|| { echo 'close: invalid vif must guard remove_if and vif_table' >&2; exit 1; }
+echo "$close" | awk '
+	/rwnx_send_scanu_cancel_req/ { cancel=1 }
+	cancel && /return ret;/ { bad=1 }
+	END { exit bad || !cancel }
+' || { echo 'close: scan-cancel failure returns early' >&2; exit 1; }
+
+del=$(body rwnx_cfg80211_del_iface "$main")
+test -n "$del"
+echo "$del" | awk '
+	/rwnx_cfgp2p_stop_p2p_device\(wiphy, wdev\)/ && !stop { stop=NR }
+	/cfg80211_unregister_wdev\(wdev\)/ && !unreg { unreg=NR }
+	/rwnx_p2p_dev_vif_clear\(rwnx_hw, rwnx_vif\)/ && !clear { clear=NR }
+	END { exit !(stop && unreg && clear && stop < unreg && unreg < clear) }
+' || { echo 'del_iface: P2P cleanup/unregister/clear order is wrong' >&2; exit 1; }
+
+timeout=$(body aicwf_p2p_alive_timeout "$main")
+test -n "$timeout"
+need "$timeout" 'if (!rwnx_vif || !rwnx_vif->up)' timeout
+need "$timeout" 'return;' timeout
+
+init=$(awk '/^int rwnx_cfg80211_init\(/ { p=1 } p { print } p && /timer_setup\(&rwnx_hw->p2p_alive_timer/ { exit }' "$main")
+test -n "$init"
+need "$init" 'timer_setup(&rwnx_hw->p2p_alive_timer' init
+
+deinit=$(body rwnx_cfg80211_deinit "$main")
+test -n "$deinit"
+echo "$deinit" | awk '
+	/wiphy_unregister\(/ { unreg=NR }
+	/del_timer_sync\(&rwnx_hw->p2p_alive_timer\)/ { sync=NR }
+	END { exit !(unreg && sync && unreg < sync) }
+' || { echo 'deinit: P2P timer sync must follow wiphy_unregister' >&2; exit 1; }
 
 cqm=$(body rwnx_cfg80211_set_cqm_rssi_config "$main")
 test -n "$cqm"
