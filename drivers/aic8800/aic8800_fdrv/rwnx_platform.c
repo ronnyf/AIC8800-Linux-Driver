@@ -833,59 +833,6 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name,
 #endif
 
 
-#ifndef CONFIG_ROM_PATCH_EN
-#if defined(CONFIG_PLATFORM_ALLWINNER) || defined(CONFIG_NANOPI_M4)
-#if 0
-static int rwnx_plat_bin_fw_upload_android(struct rwnx_hw *rwnx_hw, u32 fw_addr,
-                               char *filename)
-{
-    struct device *dev = rwnx_platform_get_dev(rwnx_hw->plat);
-    unsigned int i=0;
-    int size;
-    u32 *dst=NULL;
-    int err=0;
-
-
-        /* load aic firmware */
-        size = aic_load_firmware(&dst, filename, dev);
-        if(size<=0){
-                AICWFDBG(LOGERROR, "wrong size of firmware file\n");
-                kfree(dst);
-                dst = NULL;
-                return -1;
-        }
-
-
-    /* Copy the file on the Embedded side */
-    AICWFDBG(LOGINFO, "\n### Upload %s firmware, @ = %x  size=%d\n", filename, fw_addr, size);
-
-    if (size > 1024) {// > 1KB data
-        for (i = 0; i < (size - 1024); i += 1024) {//each time write 1KB
-            err = rwnx_send_dbg_mem_block_write_req(rwnx_hw, fw_addr + i, 1024, dst + i / 4);
-                        if (err) {
-                AICWFDBG(LOGERROR, "bin upload fail: %x, err:%d\r\n", fw_addr + i, err);
-                break;
-            }
-        }
-    }
-
-    if (!err && (i < size)) {// <1KB data
-        err = rwnx_send_dbg_mem_block_write_req(rwnx_hw, fw_addr + i, size - i, dst + i / 4);
-        if (err) {
-            AICWFDBG(LOGERROR, "bin upload fail: %x, err:%d\r\n", fw_addr + i, err);
-        }
-    }
-
-    if (dst) {
-        kfree(dst);
-        dst = NULL;
-    }
-
-    return err;
-}
-#endif
-#endif
-#endif
 
 
 
