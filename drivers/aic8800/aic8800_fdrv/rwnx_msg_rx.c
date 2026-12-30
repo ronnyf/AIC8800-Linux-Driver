@@ -1669,11 +1669,11 @@ void rwnx_rx_handle_print(struct rwnx_hw *rwnx_hw, u8 *msg, u32 len)
     (void)data_end;
 
     if (!rwnx_hw || !rwnx_hw->fwlog_en) {
-        pr_err("FWLOG-OVFL: %s", msg);
+        pr_err("FWLOG-OVFL: %.*s", (int)len, msg);
         return;
     }
 
-    AICWFDBG(LOGINFO, "FWLOG: %s", msg);
+    AICWFDBG(LOGINFO, "FWLOG: %.*s", (int)len, msg);
 
 #ifdef CONFIG_RWNX_DEBUGFS
     data_end = rwnx_hw->debugfs.fw_log.buf.dataend;

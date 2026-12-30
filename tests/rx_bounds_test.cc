@@ -27,4 +27,18 @@ TEST(RxBounds, ScanInd) {
 	EXPECT_FALSE(rwnx_scan_ind_in_bounds(payload_off, 36, min_len, 15));
 }
 
+// CMD_RSP: 12-byte header plus param_len must fit in the message.
+TEST(RxBounds, CmdRsp) {
+	unsigned char body[64] = {};
+	EXPECT_FALSE(rwnx_cmd_rsp_valid(body, 11));
+	EXPECT_TRUE(rwnx_cmd_rsp_valid(body, 12));
+	body[6] = 40 - 12;
+	EXPECT_TRUE(rwnx_cmd_rsp_valid(body, 40));
+	body[6] = 40 - 11;
+	EXPECT_FALSE(rwnx_cmd_rsp_valid(body, 40));
+	body[6] = 0;
+	body[7] = 1;	// le16 256
+	EXPECT_FALSE(rwnx_cmd_rsp_valid(body, 64));
+}
+
 }  // namespace

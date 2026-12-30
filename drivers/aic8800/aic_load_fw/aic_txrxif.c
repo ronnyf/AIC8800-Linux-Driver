@@ -208,19 +208,6 @@ int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv)
             if((skb->data[2] & USB_TYPE_CFG) != USB_TYPE_CFG) { // type : data
                 aggr_len = pkt_len + RX_HWHRD_LEN;
                 adjust_len = roundup(aggr_len, RX_ALIGNMENT);
-                if (aggr_len > skb->len || adjust_len > skb->len)
-                    break;
-
-                skb_inblock = __dev_alloc_skb(aggr_len + CCMP_OR_WEP_INFO, GFP_KERNEL);
-                if(skb_inblock == NULL){
-                    txrx_err("no more space!\n");
-                    break;
-                }
-
-                skb_put(skb_inblock, aggr_len);
-                memcpy(skb_inblock->data, data, aggr_len);
-                dev_kfree_skb(skb_inblock);
-                skb_inblock = NULL;
                 if (!skb_pull(skb, adjust_len))
                     break;
             }
