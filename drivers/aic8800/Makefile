@@ -39,6 +39,8 @@ all: modules
 modules:
 	$(MAKE) -C $(KDIR) M=$(PWD) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) $(_KERN_FLAGS) modules
 
+install_firmware install_rules install_modules: modules
+
 install_firmware:
 	@test -d $(FIRMWARE_PATH) || { echo "ERROR: Firmware directory $(FIRMWARE_PATH) not found" >&2; exit 1; }
 	@echo "Installing firmware to $(FIRMWARE_DEST)..."
