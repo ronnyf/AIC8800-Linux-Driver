@@ -3108,8 +3108,10 @@ static int rwnx_cfg80211_add_station(struct wiphy *wiphy,
 
     /* Forward the information to the LMAC */
     if ((error = rwnx_send_me_sta_add(rwnx_hw, params, mac, rwnx_vif->vif_index,
-                                      &me_sta_add_cfm)))
+                                      &me_sta_add_cfm))) {
+        rwnx_hw->adding_sta = false;
         return error;
+    }
 
     // Check the status
     switch (me_sta_add_cfm.status)
@@ -3522,8 +3524,10 @@ static int rwnx_cfg80211_change_station(struct wiphy *wiphy,
 
             /* Forward the information to the LMAC */
             if ((error = rwnx_send_me_sta_add(rwnx_hw, params, mac, rwnx_vif->vif_index,
-                                              &me_sta_add_cfm)))
+                                              &me_sta_add_cfm))) {
+                rwnx_hw->adding_sta = false;
                 return error;
+            }
 
             // Check the status
             switch (me_sta_add_cfm.status)

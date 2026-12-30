@@ -441,17 +441,15 @@ int rwnx_send_dbg_start_app_req(struct aic_usb_dev *usbdev, u32 boot_addr,
     return rwnx_send_msg(usbdev, start_app_req, 0, 0, NULL);
 }
 
-static msg_cb_fct dbg_hdlrs[MSG_I(DBG_MAX)] = {
-};
-
-static msg_cb_fct *msg_hdlrs[] = {
-    [TASK_DBG]   = dbg_hdlrs,
-};
-
 void rwnx_rx_handle_msg(struct aic_usb_dev *usbdev, struct ipc_e2a_msg *msg)
 {
-    usbdev->cmd_mgr.msgind(&usbdev->cmd_mgr, msg,
-                            msg_hdlrs[MSG_T(msg->id)][MSG_I(msg->id)]);
+    u8 task = MSG_T(msg->id);
+    u16 index = MSG_I(msg->id);
+
+    if (task != TASK_DBG || index >= MSG_I(DBG_MAX))
+        return;
+
+    usbdev->cmd_mgr.msgind(&usbdev->cmd_mgr, msg, NULL);
 }
 
 

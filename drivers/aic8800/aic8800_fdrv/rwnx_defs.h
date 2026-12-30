@@ -809,6 +809,16 @@ struct rwnx_hw {
 #endif
 };
 
+static inline bool rwnx_vif_idx_valid(const struct rwnx_hw *rwnx_hw, int idx)
+{
+    return idx >= 0 && idx < ARRAY_SIZE(rwnx_hw->vif_table);
+}
+
+static inline bool rwnx_sta_idx_valid(const struct rwnx_hw *rwnx_hw, int idx)
+{
+    return idx >= 0 && idx < ARRAY_SIZE(rwnx_hw->sta_table);
+}
+
 u8 *rwnx_build_bcn(struct rwnx_bcn *bcn, struct cfg80211_beacon_data *new);
 
 void rwnx_chanctx_link(struct rwnx_vif *vif, u8 idx,
