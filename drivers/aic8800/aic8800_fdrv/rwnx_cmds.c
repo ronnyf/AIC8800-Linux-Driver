@@ -100,6 +100,8 @@ int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd
         AICWFDBG(LOGERROR, "cmd queue crashed\n");
         cmd->result = -EPIPE;
         spin_unlock_bh(&cmd_mgr->lock);
+        kfree(cmd->a2e_msg);
+        cmd->a2e_msg = NULL;
         return -EPIPE;
     }
 
@@ -110,6 +112,8 @@ int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd
                    cmd_mgr->max_queue_sz);
             cmd->result = -ENOMEM;
             spin_unlock_bh(&cmd_mgr->lock);
+            kfree(cmd->a2e_msg);
+            cmd->a2e_msg = NULL;
             return -ENOMEM;
         }
     }
@@ -162,6 +166,8 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 				AICWFDBG(LOGERROR, "cmd queue crashed\n");
 				cmd->result = -EPIPE;
 				spin_unlock_bh(&cmd_mgr->lock);
+				kfree(cmd->a2e_msg);
+				cmd->a2e_msg = NULL;
 				return -EPIPE;
 			}
             empty = list_empty(&cmd_mgr->cmds);
@@ -182,6 +188,8 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 				AICWFDBG(LOGERROR, "cmd queue crashed\n");
 				cmd->result = -EPIPE;
 				spin_unlock_bh(&cmd_mgr->lock);
+				kfree(cmd->a2e_msg);
+				cmd->a2e_msg = NULL;
 				return -EPIPE;
 		}
 	}
@@ -195,6 +203,8 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
                    cmd_mgr->max_queue_sz);
             cmd->result = -ENOMEM;
             spin_unlock_bh(&cmd_mgr->lock);
+            kfree(cmd->a2e_msg);
+            cmd->a2e_msg = NULL;
             return -ENOMEM;
         }
         last = list_entry(cmd_mgr->cmds.prev, struct rwnx_cmd, list);
