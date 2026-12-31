@@ -250,6 +250,8 @@ Not yet available: VM test against fake USB adapter (#174).
 
 **Hardware:** change to probe, disconnect, teardown or interface add/remove needs plug, unplug, `rmmod` run on a real adapter before merge. Needs root: ask owner in the PR with exact commands; paste `uname -r` + dmesg.
 
+**No repeat unplug runs:** one passing plug/unplug/`rmmod` run carries over. Rerun only if later commits change plug, unplug, bring-up or teardown code. Test-only commits, unrelated changes, clean rebases: never. Overrides a "Done when" or new head asking for a repeat.
+
 Run: `cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir tests/build --output-on-failure`
 
 ## Merge Requirements
