@@ -270,6 +270,16 @@ TEST_F(CmdMgrTest, ConfirmationShorterThanBufferIsZeroed) {
 	EXPECT_EQ(cfm.memdata, 0u);
 }
 
+TEST_F(CmdMgrTest, DeinitAllowsMissingCallbacks) {
+	usb.cmd_mgr.print = nullptr;
+	usb.cmd_mgr.drain = nullptr;
+
+	rwnx_cmd_mgr_deinit(&usb.cmd_mgr);
+
+	EXPECT_EQ(usb.cmd_mgr.print, nullptr);
+	EXPECT_EQ(usb.cmd_mgr.drain, nullptr);
+}
+
 TEST_F(CmdMgrTest, DrainCancelsQueuedCommand) {
 	struct rwnx_cmd *cmd = make_command(&usb.cmd_mgr, kReqId, nullptr, 0);
 	ASSERT_NE(cmd, nullptr);

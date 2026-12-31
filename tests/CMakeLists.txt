@@ -95,6 +95,22 @@ target_link_libraries(cmd_mgr_test PRIVATE GTest::gtest_main)
 add_test(NAME cmd_mgr_test COMMAND cmd_mgr_test)
 set_tests_properties(cmd_mgr_test PROPERTIES
 	ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1")
+add_executable(aicwf_probe_test aicwf_probe_test.cc
+	${LOADFW_DIR}/aicwf_probe.c)
+target_include_directories(aicwf_probe_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${LOADFW_DIR})
+target_link_libraries(aicwf_probe_test PRIVATE GTest::gtest_main)
+add_test(NAME aicwf_probe_test COMMAND aicwf_probe_test)
+
+add_test(NAME aicwf_usb_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/aicwf_usb_structural_check.sh
+		${LOADFW_DIR}/aicwf_usb.c)
+
+foreach(case_name order failures rx-deinit second-deinit)
+	add_test(NAME aic_txrxif_${case_name}_check
+		COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/aic_txrxif_structural_check.sh
+			${LOADFW_DIR}/aic_txrxif.c ${case_name})
+endforeach()
 
 add_executable(rxbuff_pool_test rxbuff_pool_test.cc
 	${LOADFW_DIR}/aic_rxbuff_pool.c)

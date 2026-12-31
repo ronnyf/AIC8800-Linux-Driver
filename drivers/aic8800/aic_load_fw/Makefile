@@ -48,6 +48,7 @@ $(MODULE_NAME)-y := 	aic_bluetooth_main.o \
 					aic_userconfig.o \
 					aic_rxbuff_pool.o \
 					aic_patch_info.o \
+					aicwf_probe.o \
 					aicwf_usb.o \
 					aic_txrxif.o \
 					aicbluetooth_cmds.o \
