@@ -49,7 +49,7 @@ static void cmd_complete(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 
 static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
-    struct lmac_msg *msg;
+    struct lmac_msg *msg = NULL;
     unsigned long tout;
     long wait_ret;
     int ret;
@@ -223,9 +223,12 @@ void rwnx_cmd_mgr_init(struct rwnx_cmd_mgr *cmd_mgr)
 
 void rwnx_cmd_mgr_deinit(struct rwnx_cmd_mgr *cmd_mgr)
 {
-    cmd_mgr->print(cmd_mgr);
-    cmd_mgr->drain(cmd_mgr);
-    cmd_mgr->print(cmd_mgr);
+    if (cmd_mgr->print)
+        cmd_mgr->print(cmd_mgr);
+    if (cmd_mgr->drain)
+        cmd_mgr->drain(cmd_mgr);
+    if (cmd_mgr->print)
+        cmd_mgr->print(cmd_mgr);
     memset(cmd_mgr, 0, sizeof(*cmd_mgr));
 }
 
