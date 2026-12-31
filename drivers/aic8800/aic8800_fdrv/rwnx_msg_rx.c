@@ -26,6 +26,7 @@
 #ifdef CONFIG_USE_WIRELESS_EXT
 #include "aicwf_wext_linux.h"
 #endif
+#include "aicwf_wext_linux_helper.h"
 void rwnx_cfg80211_unlink_bss(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif);
 
 static int rwnx_freq_to_idx(struct rwnx_hw *rwnx_hw, int freq)
@@ -631,6 +632,7 @@ static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
                                           struct rwnx_cmd *cmd,
                                           struct ipc_e2a_msg *msg)
 {
+    enum aicwf_scan_request_owner scan_owner;
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 8, 0)
 			struct cfg80211_scan_info info = {
@@ -640,15 +642,14 @@ static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    if (rwnx_hw->scan_request 
+    scan_owner = aicwf_scan_request_owner(rwnx_hw->scan_request,
+        rwnx_hw->scan_request ? rwnx_hw->scan_request->wdev : NULL);
+
+    if (scan_owner == AICWF_SCAN_REQUEST_CFG80211
 #ifdef CONFIG_SCHED_SCAN
         && !rwnx_hw->is_sched_scan
 #endif//CONFIG_SCHED_SCAN
-#ifdef CONFIG_USE_WIRELESS_EXT
-		&& !rwnx_hw->wext_scan) {
-#else
-		){
-#endif
+    ) {
 
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 8, 0)
@@ -660,10 +661,12 @@ static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
 
 
 #ifdef CONFIG_USE_WIRELESS_EXT
-	else if(rwnx_hw->wext_scan){
+	else if (scan_owner == AICWF_SCAN_REQUEST_WEXT &&
+	    rwnx_hw->wext_scan) {
     	rwnx_hw->wext_scan = 0;
 		AICWFDBG(LOGDEBUG, "%s rwnx_hw->wext_scan done!!\r\n", __func__);
 		if(rwnx_hw->scan_request){
+			kfree(rwnx_hw->scan_request->ssids);
 			vfree(rwnx_hw->scan_request);
 		}
 		complete(&rwnx_hw->wext_scan_com);

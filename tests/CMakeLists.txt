@@ -171,6 +171,20 @@ add_test(NAME tx_guard_structural_check
 		${DRIVER_DIR}/rwnx_msg_tx.c
 		${DRIVER_DIR}/rwnx_main.c)
 
+add_executable(wext_helper_test wext_helper_test.cc)
+target_include_directories(wext_helper_test PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/shims ${DRIVER_DIR})
+target_link_libraries(wext_helper_test PRIVATE GTest::gtest_main)
+add_test(NAME wext_helper_test COMMAND wext_helper_test)
+
+add_test(NAME wext_tcp_ack_structural_check
+	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/wext_tcp_ack_structural_check.sh
+		${DRIVER_DIR}/aicwf_wext_linux.c
+		${DRIVER_DIR}/rwnx_msg_rx.c
+		${DRIVER_DIR}/aicwf_tcp_ack.c
+		${DRIVER_DIR}/rwnx_tx.c
+		${DRIVER_DIR}/rwnx_main.c)
+
 add_test(NAME get_cs_info_structural_check
 	COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/get_cs_info_structural_check.sh
 		${DRIVER_DIR}/aic_priv_cmd.c)

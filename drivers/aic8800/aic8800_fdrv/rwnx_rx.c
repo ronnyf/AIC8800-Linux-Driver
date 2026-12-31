@@ -35,7 +35,7 @@
 
 u8 dhcped = 0;
 
-u16 tx_legrates_lut_rate[] = {
+u16 tx_legrates_lut_rate[12] = {
     10 ,
     20 ,
     55 ,

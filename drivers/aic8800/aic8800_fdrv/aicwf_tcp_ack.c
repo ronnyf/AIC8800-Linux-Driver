@@ -3,15 +3,16 @@
 //#include "aicwf_tcp_ack.h"
 #include"rwnx_defs.h"
 #include <linux/timer.h>
+#include <linux/netdevice.h>
 extern int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg);
 struct msg_buf *intf_tcp_alloc_msg(struct msg_buf *msg)
 {
 	//printk("%s \n",__func__);
-	int len=sizeof(struct msg_buf) ;
-	msg = kzalloc(len , GFP_ATOMIC);
-	if(!msg)
+	msg = kzalloc(sizeof(*msg), GFP_ATOMIC);
+	if (!msg) {
 		AICWFDBG(LOGINFO, "%s: alloc failed \n", __func__);
-	memset(msg,0,len);
+		return NULL;
+	}
 	return msg;
 }
 						
@@ -102,12 +103,13 @@ void tcp_ack_deinit(struct rwnx_hw *priv)
 
 	AICWFDBG(LOGINFO, "%s \n",__func__);
 	atomic_set(&ack_m->enable, 0);
+	synchronize_net();
 
 	for (i = 0; i < TCP_ACK_NUM; i++) {
 		drop_msg = NULL;
 
+		del_timer_sync(&ack_m->ack_info[i].timer);
 		write_seqlock_bh(&ack_m->ack_info[i].seqlock);
-		del_timer(&ack_m->ack_info[i].timer);
 		drop_msg = ack_m->ack_info[i].msgbuf;
 		ack_m->ack_info[i].msgbuf = NULL;
 		write_sequnlock_bh(&ack_m->ack_info[i].seqlock);
