@@ -17,11 +17,14 @@ a real Linux machine with a dongle.
 
 1. **Architecture emulation.** `archlinux:base-devel` is amd64; Docker
    Desktop on Apple Silicon runs it under QEMU. Every compile is several
-   times slower than native.
+   times slower than native. (A native arm64 Ubuntu image avoids this —
+   see "Native arm64 alternative" below.)
 2. **Fresh containers reinstall everything.** `docker run --rm` throws away
    the installed headers on every run. Use a persistent named container
    (below) so headers are installed once.
-3. **Kernel builds are big.** ~200 files plus modpost, and the default
+3. **Package mirrors.** Arch's `geo`/`fastly` mirrors throttled to
+   <1 byte/s in testing. `mirror.rackspace.com` worked.
+4. **Kernel builds are big.** ~200 files plus modpost, and the default
    `make` is serial. Pass `-j$(nproc)`.
 
 ## Verified setup: Arch amd64 (persistent container)
@@ -61,3 +64,32 @@ Notes:
 - Clean only when needed: `make -C drivers/aic8800 clean` forces a full
   rebuild. Incremental builds reuse `.o` files in the bind-mounted tree.
 - Delete the container when done: `docker rm -f aic8800-build`.
+
+## Native arm64 alternative (faster)
+
+Ubuntu 26.04 ships an arm64 image, so no QEMU. Verified 2026-12-30: both
+modules build against `7.0.0-56-generic`; only compiler/pahole version-mismatch
+warnings.
+
+```bash
+docker run -d --name aic8800-arm64 -v "$PWD:/repo" ubuntu:26.04 sleep infinity
+docker exec aic8800-arm64 bash -c '
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y linux-headers-generic gcc make
+  cd /repo && make -j$(nproc) -C drivers/aic8800 \
+    KDIR=$(ls -d /lib/modules/*/build | head -1)'
+```
+
+This produces arm64 `.ko` files — still a valid compile/warning check for
+arch-independent code, but it does not exercise x86-specific paths. Run
+this in the background (`docker exec -d ... > /tmp/build.log 2>&1`) when
+iterating; poll with `docker exec <name> tail /tmp/build.log`.
+
+## Background builds
+
+Never block on a container install/build. Launch detached and poll:
+
+```bash
+docker exec -d <container> bash -c '<install/build commands> > /tmp/build.log 2>&1; echo rc=$? >> /tmp/build.log'
+docker exec <container> tail -5 /tmp/build.log
+```
