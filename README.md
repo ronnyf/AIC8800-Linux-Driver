@@ -73,6 +73,12 @@ Only AIC8800D80 firmware is shipped; the pacman and `.deb` packages contain only
 
 Create the destination directory before copying, for example `sudo install -d /lib/firmware/aic8800DC`. Missing files show as `fmacfw.bin file failed to open` or `wrong size of firmware file` in `dmesg`.
 
+## Recent Updates
+
+- **2026.12.31**: 6.5.0: broad driver hardening across firmware loading,
+  USB/RX/TX lifetime, connection/interface lifecycle, WEXT scan/rates, and
+  TCP-ACK handling; added host tests and CI coverage.
+
 ## Credits
 
 - [Official Ugreen AX300 Driver](https://www.ugreen.com/)
