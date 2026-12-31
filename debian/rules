@@ -1,0 +1,40 @@
+#!/usr/bin/make -f
+
+UPSTREAM_VERSION ?= $(shell dpkg-parsechangelog -S Version | sed 's/-[^-]*$$//')
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	@:
+
+override_dh_auto_build:
+	@:
+
+override_dh_auto_test:
+	@:
+
+override_dh_auto_install:
+	@:
+
+override_dh_install:
+	set -eu; \
+	pkg=debian/aic8800-fdrv-dkms; \
+	version=$(UPSTREAM_VERSION); \
+	src="$$pkg/usr/src/aic8800-fdrv-dkms-$$version"; \
+	mkdir -p "$$src" "$$pkg/usr/lib/firmware/aic8800D80" \
+		"$$pkg/usr/lib/udev/rules.d" "$$pkg/usr/share/doc/aic8800-fdrv-dkms" \
+		"$$pkg/usr/share/licenses/aic8800-fdrv-dkms"; \
+	cp -r drivers/aic8800/aic_load_fw drivers/aic8800/aic8800_fdrv "$$src/"; \
+	cp drivers/aic8800/Makefile "$$src/Makefile"; \
+	sed 's/^PACKAGE_VERSION=.*/PACKAGE_VERSION="$(UPSTREAM_VERSION)"/' dkms.conf > "$$src/dkms.conf"; \
+	cp -r fw/aic8800D80/. "$$pkg/usr/lib/firmware/aic8800D80/"; \
+	cp tools/aic.rules "$$pkg/usr/lib/udev/rules.d/aic.rules"; \
+	cp README.md "$$pkg/usr/share/doc/aic8800-fdrv-dkms/README.md"; \
+	cp LICENSE "$$pkg/usr/share/licenses/aic8800-fdrv-dkms/LICENSE"
+
+override_dh_installdeb:
+	dh_installdeb
+	sed -i 's/^V=.*/V="$(UPSTREAM_VERSION)"/' \
+		debian/aic8800-fdrv-dkms/DEBIAN/postinst \
+		debian/aic8800-fdrv-dkms/DEBIAN/prerm

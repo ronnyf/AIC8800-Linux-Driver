@@ -1,0 +1,5 @@
+aic8800-fdrv-dkms (@DEB_VERSION@) unstable; urgency=medium
+
+  * New upstream release @UPSTREAM_VERSION@.
+
+ -- Ronny F. <ronnyf@icloud.com>  Thu, 31 Dec 2026 06:00:00 +0000
