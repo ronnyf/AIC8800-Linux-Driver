@@ -135,6 +135,7 @@ jobs:
           mv "${CHANGES}.signed" "$CHANGES"
           gpg --verify "$DSC"
           gpg --verify "$CHANGES"
+          gpg --armor --export > .ci-gpg-public-key.asc
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload source artifacts
@@ -155,5 +156,10 @@ jobs:
           DEB_VERSION: ${{ steps.version.outputs.deb_version }}
         run: |
           set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/dput-gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME" .ci-gpg-public-key.asc' EXIT
+          gpg --batch --import .ci-gpg-public-key.asc
           dput ppa:ronnyf/aic8800-wifi \
             "aic8800-fdrv-dkms_${DEB_VERSION}_source.changes"
