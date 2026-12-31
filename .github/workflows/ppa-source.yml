@@ -7,6 +7,11 @@ on:
         description: Upstream version, for example 6.5.0
         required: true
         type: string
+      distribution:
+        description: Ubuntu series, for example noble
+        required: false
+        default: noble
+        type: string
   push:
     tags:
       - 'v*'
@@ -69,6 +74,7 @@ jobs:
         env:
           PKGVER: ${{ steps.version.outputs.pkgver }}
           DEB_VERSION: ${{ steps.version.outputs.deb_version }}
+          DISTRIBUTION: ${{ inputs.distribution || 'noble' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -86,9 +92,14 @@ jobs:
           mkdir -p "$PKGDIR"
           cp -a "_stage/$PKGDIR/." "$PKGDIR/"
           cp -a debian "$PKGDIR/"
+          [[ "$DISTRIBUTION" =~ ^[a-z][a-z0-9+-]*$ ]] || {
+            echo "Invalid Ubuntu distribution: $DISTRIBUTION" >&2
+            exit 1
+          }
           # Maintainer scripts receive the upstream version from debian/rules.
           sed -i -e "s/@DEB_VERSION@/${DEB_VERSION}/g" \
-            -e "s/@UPSTREAM_VERSION@/${PKGVER}/g" "$PKGDIR/debian/changelog"
+            -e "s/@UPSTREAM_VERSION@/${PKGVER}/g" \
+            -e "1s/ unstable;/ ${DISTRIBUTION};/" "$PKGDIR/debian/changelog"
           rm -rf _stage
           dpkg-source -b "$PKGDIR"
           cd "$PKGDIR"
