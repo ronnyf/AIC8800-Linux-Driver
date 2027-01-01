@@ -1,10 +1,5 @@
 name: Publish to COPR
 
-# Called by release.yml after the release exists. Builds the SRPM from
-# the release tarball and uploads it to the COPR project. Skips (does
-# not fail) until a COPR account exists and the COPR_TOKEN secret is
-# set. The plain .rpm is attached to the release by the fedora job
-# regardless, so users are not blocked on COPR.
 on:
   workflow_call:
     inputs:
@@ -34,10 +29,10 @@ jobs:
       - name: Skip until COPR access is configured
         id: gate
         env:
-          COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
         run: |
-          if [ -z "$COPR_TOKEN" ]; then
-            echo "::notice title=COPR skipped::COPR_TOKEN not set; create a COPR account and add the secret to enable publishing"
+          if [ -z "$COPR_CONFIG" ]; then
+            echo "::notice title=COPR skipped::COPR_CONFIG not set; create a COPR account and add the secret to enable publishing"
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -46,10 +41,7 @@ jobs:
       - name: Install build tools
         if: steps.gate.outputs.enabled == 'true'
         run: |
-          dnf install -y --setopt=install_weak_deps=False git rpm-build gh
-          dnf install -y --setopt=install_weak_deps=False copr-cli \
-            || pip install --user copr-cli
-          export PATH="$HOME/.local/bin:$PATH"
+          dnf install -y --setopt=install_weak_deps=False git rpm-build gh copr-cli
           command -v copr-cli >/dev/null || { echo 'copr-cli not available'; exit 1; }
 
       - name: Check out repository
@@ -98,18 +90,17 @@ jobs:
       - name: Upload SRPM to COPR
         if: steps.gate.outputs.enabled == 'true'
         env:
-          COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
-          COPR_USERNAME: ${{ secrets.COPR_USERNAME }}
-          COPR_PROJECT: ${{ secrets.COPR_PROJECT }}
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          COPR_USERNAME: ${{ vars.COPR_USERNAME }}
+          COPR_PROJECT: ${{ vars.COPR_PROJECT }}
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
           USER="${COPR_USERNAME:-ronnyf}"
           PROJECT="${COPR_PROJECT:-aic8800}"
           mkdir -p ~/.config
-          printf '[%s]\nlogin = %s\ntoken = %s\n' "$USER" "$USER" "$COPR_TOKEN" > ~/.config/copr
-          # Ignore "already exists": a re-run must still upload.
-          copr-cli create "${USER}/${PROJECT}" --description \
-            "AIC8800 (D80/DC/DW) USB WiFi driver - DKMS source package" \
-            --instructions "sudo dnf copr enable ${USER}/${PROJECT}" || true
-          copr-cli build "${USER}/${PROJECT}" "${{ steps.srpm.outputs.srpm }}" \
-            --chroot fedora-44-x86_64
+          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          copr-cli get "${USER}/${PROJECT}" >/dev/null 2>&1 \
+            || copr-cli create "${USER}/${PROJECT}" \
+              --description "AIC8800 (D80/DC/DW) USB WiFi driver - DKMS source package" \
+              --instructions "sudo dnf copr enable ${USER}/${PROJECT}" \
+              --chroot fedora-44-x86_64 --chroot fedora-45-x86_64
+          copr-cli build "${USER}/${PROJECT}" "${{ steps.srpm.outputs.srpm }}"

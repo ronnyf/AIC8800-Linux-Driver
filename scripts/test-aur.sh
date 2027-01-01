@@ -1,7 +1,7 @@
 #!/bin/sh
 # publish-aur.sh against a local bare repo. No network, no AUR account.
 set -eu
-cd "$(dirname "$0")/.."
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 
@@ -11,25 +11,24 @@ make_pkgbuild() { # <pkgver> <sha>
     printf 'pkgname=aic8800-fdrv-dkms\npkgver=%s\npkgrel=1\nsha256sums=(%s)\n' "$1" "'$2'"
 }
 make_pkgbuild 6.5.0 "$SHA" > "$D/PKGBUILD"
-printf 'pkgname = aic8800-fdrv-dkms\npkgver = 6.5.0\npkgrel = 1\n' > "$D/.SRCINFO"
+printf 'pkgbase = aic8800-fdrv-dkms\n\tpkgver = 6.5.0\n\tpkgrel = 1\n' > "$D/.SRCINFO"
 
-sh scripts/publish-aur.sh "$D/aur.git" 6.5.0 "$D/PKGBUILD" "$D/.SRCINFO"
+cd "$D"
+sh "$ROOT/scripts/publish-aur.sh" "$D/aur.git" 6.5.0 PKGBUILD .SRCINFO
 git --git-dir="$D/aur.git" log --format=%s -1 master | grep -qx 'Update to 6.5.0'
 git --git-dir="$D/aur.git" show master:PKGBUILD | grep -qx 'pkgver=6.5.0'
-echo 'PASS first push'
+echo 'PASS first push (relative paths, tab-indented .SRCINFO)'
 
-# Idempotent: same files again push nothing and do not add a commit.
-sh scripts/publish-aur.sh "$D/aur.git" 6.5.0 "$D/PKGBUILD" "$D/.SRCINFO" | grep -q 'nothing to push'
+sh "$ROOT/scripts/publish-aur.sh" "$D/aur.git" 6.5.0 PKGBUILD .SRCINFO | grep -q 'nothing to push'
 [ "$(git --git-dir="$D/aur.git" rev-list --count master)" = 1 ]
 echo 'PASS no-change run is a no-op'
 
-# Guards: wrong pkgver and SKIP checksum must fail before any push.
 make_pkgbuild 6.4.0 "$SHA" > "$D/badver"
-if sh scripts/publish-aur.sh "$D/aur.git" 6.5.0 "$D/badver" "$D/.SRCINFO" 2>/dev/null; then
+if sh "$ROOT/scripts/publish-aur.sh" "$D/aur.git" 6.5.0 badver .SRCINFO 2>/dev/null; then
     echo 'FAIL wrong pkgver accepted' >&2; exit 1
 fi
 make_pkgbuild 6.5.0 SKIP > "$D/skip"
-if sh scripts/publish-aur.sh "$D/aur.git" 6.5.0 "$D/skip" "$D/.SRCINFO" 2>/dev/null; then
+if sh "$ROOT/scripts/publish-aur.sh" "$D/aur.git" 6.5.0 skip .SRCINFO 2>/dev/null; then
     echo 'FAIL SKIP checksum accepted' >&2; exit 1
 fi
 [ "$(git --git-dir="$D/aur.git" rev-list --count master)" = 1 ]

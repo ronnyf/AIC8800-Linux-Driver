@@ -5,8 +5,9 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/workflows/test-deb.yml
-      - scripts/build-deb.sh
+      - .github/workflows/ppa-source.yml
       - scripts/test-deb.sh
+      - debian/**
       - dkms.conf
       - drivers/aic8800/Makefile
 

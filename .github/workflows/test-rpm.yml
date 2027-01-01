@@ -1,0 +1,68 @@
+name: Fedora package test
+
+on:
+  pull_request:
+    paths:
+      - aic8800-fdrv-dkms.spec
+      - scripts/build-rpm.sh
+      - .github/workflows/test-rpm.yml
+      - .github/workflows/release.yml
+      - .github/workflows/copr.yml
+      - dkms.conf
+      - drivers/aic8800/Makefile
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build, install and upgrade the RPM
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install build tools
+        run: dnf install -y --setopt=install_weak_deps=False rpm-build gcc make kernel-devel
+
+      - name: Stage release tarballs
+        run: |
+          for v in 6.5.0-1 6.5.0-2 6.5.1-1; do
+            BASE=${v%-*}; REL=${v##*-}
+            D="AIC8800-Linux-Driver-${v}"
+            mkdir -p "_stage/${D}/drivers/aic8800" "_stage/${D}/fw" "_stage/${D}/tools"
+            cp -r drivers/aic8800/aic_load_fw drivers/aic8800/aic8800_fdrv "_stage/${D}/drivers/aic8800/"
+            cp drivers/aic8800/Makefile "_stage/${D}/drivers/aic8800/"
+            cp -r fw/aic8800D80 "_stage/${D}/fw/"
+            cp tools/aic.rules "_stage/${D}/tools/"
+            cp dkms.conf LICENSE README.md "_stage/${D}/"
+            tar -czf "${D}.tar.gz" -C _stage "${D}"
+          done
+          rm -rf _stage
+          ls -lh *.tar.gz
+
+      - name: Build RPMs
+        run: |
+          sh scripts/build-rpm.sh AIC8800-Linux-Driver-6.5.0-1.tar.gz 6.5.0 1 > /dev/null
+          sh scripts/build-rpm.sh AIC8800-Linux-Driver-6.5.0-2.tar.gz 6.5.0 2 > /dev/null
+          sh scripts/build-rpm.sh AIC8800-Linux-Driver-6.5.1-1.tar.gz 6.5.1 1 > /dev/null
+          ls -lh *.rpm
+          rpmbuild --rebuild aic8800-fdrv-dkms-6.5.1-1.*.src.rpm
+          ls -lh ~/rpmbuild/RPMS/noarch/
+
+      - name: Install and upgrade
+        run: |
+          set -e
+          dnf install -y --setopt=install_weak_deps=False ./aic8800-fdrv-dkms-6.5.0-1.*.noarch.rpm
+          dkms status | grep 'aic8800-fdrv-dkms/6.5.0'
+          ! dkms status | grep -q broken
+          dnf upgrade -y --setopt=install_weak_deps=False ./aic8800-fdrv-dkms-6.5.0-2.*.noarch.rpm
+          dkms status | grep 'aic8800-fdrv-dkms/6.5.0'
+          ! dkms status | grep -q broken
+          dnf upgrade -y --setopt=install_weak_deps=False ./aic8800-fdrv-dkms-6.5.1-1.*.noarch.rpm
+          dkms status | grep 'aic8800-fdrv-dkms/6.5.1'
+          ! dkms status | grep -q broken
+          dnf remove -y aic8800-fdrv-dkms
+          ! dkms status | grep -q aic8800-fdrv-dkms
+          echo 'PASS install, roll upgrade, version upgrade, erase'

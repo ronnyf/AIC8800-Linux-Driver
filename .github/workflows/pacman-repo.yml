@@ -74,15 +74,12 @@ jobs:
           echo "KEY_FPR=${KEY_FPR}" >> "${GITHUB_ENV}"
 
       - name: Prepare signing key
-        # One keypair for all GPG signing (pacman repo, PPA, ...): the
-        # repo-level GPG_PRIVATE_KEY / GPG_PASSPHRASE pair, falling back
-        # to the legacy github-pages environment pair until it is removed.
         env:
-          KEY: ${{ secrets.GPG_PRIVATE_KEY != '' && secrets.GPG_PASSPHRASE != '' && secrets.GPG_PRIVATE_KEY || secrets.REPO_SIGNING_KEY }}
-          PASSPHRASE: ${{ secrets.GPG_PRIVATE_KEY != '' && secrets.GPG_PASSPHRASE != '' && secrets.GPG_PASSPHRASE || secrets.REPO_SIGNING_PASSPHRASE }}
+          KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           if [ -z "$KEY" ] || [ -z "$PASSPHRASE" ]; then
-            echo "::error title=Signing key::no signing key configured (set repo secrets GPG_PRIVATE_KEY and GPG_PASSPHRASE)"
+            echo "::error title=Signing key::GPG_PRIVATE_KEY / GPG_PASSPHRASE missing"
             exit 1
           fi
           # Never print: masking misses multi-line keys

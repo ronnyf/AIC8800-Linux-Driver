@@ -40,7 +40,7 @@ Download the `.rpm` from the [latest release](https://github.com/ronnyf/AIC8800-
 
 ```bash
 sudo dnf install kernel-devel
-sudo dnf install aic8800-fdrv-dkms-<version>-<release>.noarch.rpm
+sudo dnf install ./aic8800-fdrv-dkms-*.noarch.rpm
 ```
 
 When the COPR build is available: `sudo dnf copr enable ronnyf/aic8800`, then `sudo dnf install aic8800-fdrv-dkms`.

@@ -148,8 +148,8 @@ dmesg | tail -20
 Tagging `v*` runs `release.yml`, which builds the pacman package and
 `.deb`, then fans out: `publish-repo` (pacman repo on Pages, signed),
 `fedora` (RPM attached to the release), `aur` and `copr` (see below).
-The `.deb` job and `fedora` job both build from the release tarball,
-so all artifacts ship byte-identical source.
+All fan-out jobs build from the release tarball, so they ship
+byte-identical source.
 
 - **pacman**: done — `pacman-repo.yml`, signed with the single
   signing key (see "Signing Key" below).
@@ -167,9 +167,10 @@ so all artifacts ship byte-identical source.
 - **Fedora**: `aic8800-fdrv-dkms.spec` + `scripts/build-rpm.sh`
   build a noarch DKMS-source RPM (no kernel headers needed) and
   attach it to the release — no keys required. `copr.yml` uploads
-  the SRPM to COPR project `aic8800` (fedora-44-x86_64) but skips
-  until repo secret `COPR_TOKEN` is set (optional `COPR_USERNAME`,
-  `COPR_PROJECT`, defaulting to `ronnyf` / `aic8800`).
+  the SRPM to COPR project `aic8800` (fedora-44/45-x86_64) but skips
+  until repo secret `COPR_CONFIG` (the whole `~/.config/copr` file
+  from COPR's API access page) is set; optional repo variables
+  `COPR_USERNAME` / `COPR_PROJECT` default to `ronnyf` / `aic8800`.
 
 ## DKMS & Packaging
 
@@ -206,7 +207,7 @@ in the tree needs bumping first.
 
 `.github/workflows/release.yml` derives everything from the tag:
 - `pkgver`/`pkgrel` → `sed`-patched into `PKGBUILD` before `makepkg`
-- `PACKAGE_VERSION` → `scripts/build-deb.sh` patches it into the `.deb`'s `dkms.conf` (baseline only)
+- Debian version (upstream `+<pkgrel>` for rolls, `-1` suffix) → stamped into `debian/changelog`; `debian/rules` sets `PACKAGE_VERSION` from it (baseline only)
 - `rwnx_version_gen.h` (both modules) → regenerated; `RWNX_VERS_MOD` is the
   baseline, `RWNX_VERS_BANNER`/`RELEASE_DATE` carry the full version
 
@@ -226,23 +227,22 @@ packages, and the PPA source uploads. No per-destination keys.
 
 - Fingerprint `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`,
   `Ronny Falk <ronnyf@icloud.com>`, **no expiry**.
-- Public key: `aic8800-key.asc` (committed). Private key: local file
-  `~/src/launchpad-ppa-key.asc` (never commit) and repo secrets
-  `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`. The workflows fall back to the
-  legacy environment secrets (`REPO_SIGNING_*` on `github-pages`,
-  `DEBIAN_GPG_*` on `ppa-signing`) only until the new pair is set;
-  delete the legacy secrets once both workflows use the new pair.
+- Public key: `aic8800-key.asc` (committed). Private key: repo secrets
+  `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE` only; never commit a private key.
 
 Rotate (new key):
 1. `gpg --armor --export <fpr> > aic8800-key.asc`
-2. `gh secret set GPG_PRIVATE_KEY < ~/src/launchpad-ppa-key.asc` and
-   `gh secret set GPG_PASSPHRASE` (enter the passphrase).
-3. Update the fingerprint in `README.md`; merge, run `pacman-repo.yml`.
+2. `gpg --armor --export-secret-keys <fpr> | gh secret set GPG_PRIVATE_KEY`
+   and `gh secret set GPG_PASSPHRASE` (enter the passphrase).
+3. Register the new public key with Launchpad.
+4. Update the fingerprint in `README.md`; merge, run `pacman-repo.yml`.
    Pacman users must `pacman-key --delete` the old key and re-import;
    announce in release notes.
 
 Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
-PRs touching the publish files.
+PRs touching the publish files. Fedora RPM install/upgrade test:
+`scripts/test-rpm.yml` (fedora container, builds two rolls + one
+bump, installs and upgrades).
 
 `.deb` install/upgrade test: `scripts/test-deb.sh` (disposable Debian container);
 CI runs it on PRs touching the `.deb` files.

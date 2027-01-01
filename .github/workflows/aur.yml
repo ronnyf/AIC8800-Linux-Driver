@@ -1,10 +1,5 @@
 name: Publish to AUR
 
-# Called by release.yml once the release (and its PKGBUILD/.SRCINFO
-# assets) exists. Manual dispatch re-pushes an existing release.
-# Until an AUR account exists (signups were closed) and the
-# AUR_SSH_PRIVATE_KEY secret is set, this job notices and skips
-# instead of failing the release.
 on:
   workflow_call:
     inputs:
@@ -62,7 +57,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "${{ steps.version.outputs.tag }}" \
-            -R "${GITHUB_REPOSITORY}" -p PKGBUILD -p .SRCINFO
+            -R "${GITHUB_REPOSITORY}" -p PKGBUILD -p default.SRCINFO
+          mv default.SRCINFO .SRCINFO
           grep -E '^(pkgname|pkgver|pkgrel|sha256sums)=' PKGBUILD
 
       - name: Set up AUR SSH key
@@ -74,8 +70,7 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$AUR_KEY" > ~/.ssh/aur_key
           ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts
-          ssh-add ~/.ssh/aur_key
-          rm ~/.ssh/aur_key
+          echo "GIT_SSH_COMMAND=ssh -i $HOME/.ssh/aur_key -o IdentitiesOnly=yes" >> "$GITHUB_ENV"
 
       - name: Publish to AUR
         if: steps.gate.outputs.enabled == 'true'

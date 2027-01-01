@@ -16,6 +16,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       pkgver: ${{ steps.version.outputs.pkgver }}
+      pkgrel: ${{ steps.version.outputs.pkgrel }}
     steps:
       - name: Install build tools
         run: |
@@ -148,8 +149,9 @@ jobs:
             Make sure the matching headers are installed for your kernel
             (`linux-headers`, `linux-cachyos-headers`, etc.).
 
-            **pacman repository users:** the repository is now signed. Import its
-            key before `pacman -Syu`: [upgrade steps](https://github.com/${{ github.repository }}#upgrading-from-the-unsigned-repository).
+            **pacman repository users:** the repository signing key changed
+            (now `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`). Import it before
+            `pacman -Syu`: [upgrade steps](https://github.com/${{ github.repository }}#upgrading-from-the-unsigned-repository).
           files: |
             ${{ steps.tarball.outputs.tarball }}
             ${{ steps.pacman.outputs.pkg }}
@@ -175,21 +177,30 @@ jobs:
             -p 'AIC8800-Linux-Driver-*.tar.gz'
           ls -lh ./*.tar.gz
 
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev debhelper
+
       - name: Build .deb
         id: deb
         run: |
           set -eu
-          VERSION="${{ needs.release.outputs.version }}"
-          BASE="${{ needs.release.outputs.pkgver }}"
-          DEB="aic8800-fdrv-dkms_${VERSION}_all.deb"
+          PKGVER="${{ needs.release.outputs.pkgver }}"
+          PKGREL="${{ needs.release.outputs.pkgrel }}"
+          UPSTREAM="$PKGVER"
+          [ "$PKGREL" = 1 ] || UPSTREAM="${PKGVER}+${PKGREL}"
+          DEB_VERSION="${UPSTREAM}-1"
 
           tar -xzf AIC8800-Linux-Driver-*.tar.gz
           SRC=$(find . -maxdepth 1 -type d -name 'AIC8800-Linux-Driver-*' | head -1)
           [ -n "$SRC" ] || { echo "ERROR: tarball did not unpack"; exit 1; }
-
-          sh scripts/build-deb.sh "$SRC" "$VERSION" "$BASE"
-
-          echo "deb=${DEB}" >> "$GITHUB_OUTPUT"
+          cp -a debian "$SRC/"
+          sed -i "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms ${DEB_VERSION}/" \
+            "$SRC/debian/changelog"
+          (cd "$SRC" && dpkg-buildpackage -b -us -uc)
+          dpkg-deb -I "aic8800-fdrv-dkms_${DEB_VERSION}_all.deb"
+          echo "deb=aic8800-fdrv-dkms_${DEB_VERSION}_all.deb" >> "$GITHUB_OUTPUT"
 
       - name: Append the .deb to the release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -209,11 +220,10 @@ jobs:
             If the kernel headers are installed afterwards, run `sudo dkms autoinstall`.
           files: ${{ steps.deb.outputs.deb }}
 
-  # Fedora: same tarball as the deb job, built as a noarch DKMS-source
-  # RPM. No kernel headers needed; dkms builds on the installer's machine.
   fedora:
     name: Build Fedora package
-    needs: release
+    needs: [release, deb]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
@@ -235,12 +245,8 @@ jobs:
       - name: Build RPM
         id: rpm
         run: |
-          # pkgrel is not an output of the release job; recompute from the tag.
-          TAG="${GITHUB_REF_NAME#v}"
-          PKGREL=1
-          [[ "$TAG" == *-* ]] && PKGREL="${TAG##*-}"
           sh scripts/build-rpm.sh AIC8800-Linux-Driver-*.tar.gz \
-            "${{ needs.release.outputs.pkgver }}" "$PKGREL" > /tmp/rpm-out.txt
+            "${{ needs.release.outputs.pkgver }}" "${{ needs.release.outputs.pkgrel }}" > /tmp/rpm-out.txt
           cat /tmp/rpm-out.txt
           grep '^rpm=' /tmp/rpm-out.txt >> "$GITHUB_OUTPUT"
 
@@ -263,9 +269,6 @@ jobs:
             `sudo dnf copr enable ronnyf/aic8800`.
           files: ${{ steps.rpm.outputs.rpm }}
 
-  # AUR and COPR both skip gracefully until their accounts/secrets exist;
-  # see aur.yml and copr.yml. They run after the release so the PKGBUILD
-  # and tarball assets they consume already exist.
   aur:
     name: Publish to AUR
     needs: release
@@ -286,6 +289,19 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
       version: ${{ needs.release.outputs.version }}
+    secrets: inherit
+
+  ppa:
+    name: Publish PPA source package
+    needs: release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ppa-source.yml
+    with:
+      tag: ${{ github.ref_name }}
+      version: ${{ needs.release.outputs.version }}
+      pkgver: ${{ needs.release.outputs.pkgver }}
+      pkgrel: ${{ needs.release.outputs.pkgrel }}
     secrets: inherit
 
   # Runs only after the release exists, since the repository is built from
