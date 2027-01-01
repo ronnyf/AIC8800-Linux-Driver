@@ -1,0 +1,175 @@
+name: PPA source packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream version, for example 6.5.0
+        required: true
+        type: string
+      distribution:
+        description: Ubuntu series, for example noble
+        required: false
+        default: noble
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Build Debian source package
+    runs-on: ubuntu-latest
+    environment: ppa-signing
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Determine version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          VERSION="${VERSION#v}"
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){2,3}(-[0-9]+)?$ ]] || {
+            echo "Invalid version: $VERSION" >&2
+            exit 1
+          }
+          if [[ "$VERSION" == *-* ]]; then
+            PKGVER="${VERSION%-*}"
+            PKGREL="${VERSION##*-}"
+            DEB_VERSION="$VERSION"
+          else
+            PKGVER="$VERSION"
+            PKGREL=1
+            DEB_VERSION="${VERSION}-1"
+          fi
+          {
+            echo "version=$VERSION"
+            echo "pkgver=$PKGVER"
+            echo "pkgrel=$PKGREL"
+            echo "deb_version=$DEB_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev debhelper gnupg dput
+
+      - name: Create source package
+        env:
+          PKGVER: ${{ steps.version.outputs.pkgver }}
+          DEB_VERSION: ${{ steps.version.outputs.deb_version }}
+          DISTRIBUTION: ${{ inputs.distribution || 'noble' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGDIR="aic8800-fdrv-dkms-${PKGVER}"
+          rm -rf _stage "$PKGDIR"
+          mkdir -p "_stage/$PKGDIR/drivers/aic8800" \
+            "_stage/$PKGDIR/fw" "_stage/$PKGDIR/tools"
+          cp -r drivers/aic8800/aic_load_fw drivers/aic8800/aic8800_fdrv \
+            "_stage/$PKGDIR/drivers/aic8800/"
+          cp drivers/aic8800/Makefile "_stage/$PKGDIR/drivers/aic8800/Makefile"
+          cp -r fw/aic8800D80 "_stage/$PKGDIR/fw/"
+          cp tools/aic.rules "_stage/$PKGDIR/tools/aic.rules"
+          cp dkms.conf LICENSE README.md "_stage/$PKGDIR/"
+          tar -czf "aic8800-fdrv-dkms_${PKGVER}.orig.tar.gz" -C _stage "$PKGDIR"
+          mkdir -p "$PKGDIR"
+          cp -a "_stage/$PKGDIR/." "$PKGDIR/"
+          cp -a debian "$PKGDIR/"
+          [[ "$DISTRIBUTION" =~ ^[a-z][a-z0-9+-]*$ ]] || {
+            echo "Invalid Ubuntu distribution: $DISTRIBUTION" >&2
+            exit 1
+          }
+          # Maintainer scripts receive the upstream version from debian/rules.
+          sed -i -e "s/@DEB_VERSION@/${DEB_VERSION}/g" \
+            -e "s/@UPSTREAM_VERSION@/${PKGVER}/g" \
+            -e "1s/ unstable;/ ${DISTRIBUTION};/" "$PKGDIR/debian/changelog"
+          rm -rf _stage
+          dpkg-source -b "$PKGDIR"
+          cd "$PKGDIR"
+          dpkg-genchanges -S -O"../aic8800-fdrv-dkms_${DEB_VERSION}_source.changes"
+
+      - name: Sign source package if secrets are available
+        id: sign
+        # Same single keypair as the pacman repo: the repo-level
+        # GPG_PRIVATE_KEY / GPG_PASSPHRASE pair, falling back to the
+        # legacy ppa-signing environment pair until it is removed.
+        env:
+          DEBIAN_GPG_KEY: ${{ secrets.GPG_PRIVATE_KEY != '' && secrets.GPG_PASSPHRASE != '' && secrets.GPG_PRIVATE_KEY || secrets.DEBIAN_GPG_KEY }}
+          DEBIAN_GPG_PASSPHRASE: ${{ secrets.GPG_PRIVATE_KEY != '' && secrets.GPG_PASSPHRASE != '' && secrets.GPG_PASSPHRASE || secrets.DEBIAN_GPG_PASSPHRASE }}
+          PKGVER: ${{ steps.version.outputs.pkgver }}
+          DEB_VERSION: ${{ steps.version.outputs.deb_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEBIAN_GPG_KEY" || -z "$DEBIAN_GPG_PASSPHRASE" ]]; then
+            echo "Signing secrets not configured; leaving artifacts unsigned."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          if [[ "$DEBIAN_GPG_KEY" == -----BEGIN* ]]; then
+            printf '%s\n' "$DEBIAN_GPG_KEY" | gpg --batch --import
+          else
+            printf '%s' "$DEBIAN_GPG_KEY" | base64 -d | gpg --batch --import
+          fi
+          # GNUPGHOME contains only the key from DEBIAN_GPG_KEY.
+          PKGDIR="aic8800-fdrv-dkms-${PKGVER}"
+          DSC="aic8800-fdrv-dkms_${DEB_VERSION}.dsc"
+          CHANGES="aic8800-fdrv-dkms_${DEB_VERSION}_source.changes"
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 3 \
+            --clearsign --output "${DSC}.signed" "$DSC" 3<<<"$DEBIAN_GPG_PASSPHRASE"
+          mv "${DSC}.signed" "$DSC"
+          cd "$PKGDIR"
+          dpkg-genchanges -S -O"../$CHANGES"
+          cd ..
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 3 \
+            --clearsign --output "${CHANGES}.signed" "$CHANGES" 3<<<"$DEBIAN_GPG_PASSPHRASE"
+          mv "${CHANGES}.signed" "$CHANGES"
+          gpg --verify "$DSC"
+          gpg --verify "$CHANGES"
+          gpg --armor --export > .ci-gpg-public-key.asc
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload source artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ppa-source-${{ steps.version.outputs.pkgver }}
+          path: |
+            aic8800-fdrv-dkms_*.orig.tar.gz
+            aic8800-fdrv-dkms_*.debian.tar.xz
+            aic8800-fdrv-dkms_*.dsc
+            aic8800-fdrv-dkms_*_source.changes
+          if-no-files-found: error
+
+      # shortcut: basic FTP is unencrypted, switch to SFTP for production use
+      - name: Upload source package to Launchpad
+        if: ${{ steps.sign.outputs.signed == 'true' }}
+        env:
+          DEB_VERSION: ${{ steps.version.outputs.deb_version }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/dput-gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME" .ci-gpg-public-key.asc' EXIT
+          gpg --batch --import .ci-gpg-public-key.asc
+          dput ppa:ronnyf/aic8800-wifi \
+            "aic8800-fdrv-dkms_${DEB_VERSION}_source.changes"

@@ -20,7 +20,7 @@ Trust the signing key once, then install with the headers matching your kernel:
 
 ```bash
 curl -fsSL https://ronnyf.github.io/AIC8800-Linux-Driver/x86_64/aic8800-key.asc | sudo pacman-key --add -
-sudo pacman-key --lsign-key 959B98E20B0CDAC58A2148E300D629B5FB194F39
+sudo pacman-key --lsign-key 8C8C4BA084CF93285D839396CAB94EF85B5B83E7
 sudo pacman -Syu aic8800-fdrv-dkms linux-headers   # or linux-cachyos-headers, linux-lts-headers, linux-zen-headers
 ```
 
@@ -32,7 +32,7 @@ A signature only proves the contents match the key held by this repository's CI.
 
 Run the two key commands above and replace `SigLevel = Optional TrustAll` with `SigLevel = Required DatabaseRequired`.
 
-The key expires 2028-12-26. Run the key commands again after a renewal or rotation. If the old key already expired, first run `sudo pacman-key --delete 959B98E20B0CDAC58A2148E300D629B5FB194F39`.
+The repository was re-signed with a new key (fingerprint `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`). If you trusted the previous key, first run `sudo pacman-key --delete 959B98E20B0CDAC58A2148E300D629B5FB194F39`, then run the two key commands above.
 
 ## Fedora
 

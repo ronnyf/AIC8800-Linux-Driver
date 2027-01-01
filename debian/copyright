@@ -1,0 +1,22 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: aic8800-fdrv-dkms
+Source: https://github.com/ronnyf/AIC8800-Linux-Driver
+
+Files: *
+Copyright: 2012-2019 RivieraWaves, 2018-2020 AICSemi, and contributors
+License: GPL-2.0-only
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+Files: debian/*
+Copyright: 2026 Ronny F.
+License: GPL-2.0-only
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+Files: fw/aic8800D80/*
+Copyright: AICSemi
+License: Vendor-firmware
+ The AIC8800D80 firmware files are vendor-provided binaries. Their
+ redistribution terms are separate from the driver source license and
+ are not changed by this packaging.

@@ -151,15 +151,10 @@ Tagging `v*` runs `release.yml`, which builds the pacman package and
 The `.deb` job and `fedora` job both build from the release tarball,
 so all artifacts ship byte-identical source.
 
-- **pacman**: done — `pacman-repo.yml`, signing key in the
-  `github-pages` environment (`REPO_SIGNING_KEY`,
-  `REPO_SIGNING_PASSPHRASE`).
-- **PPA**: done and deployed — `ppa-source.yml` (branch
-  `packaging/ppa-deployment-test`), secrets `DEBIAN_GPG_KEY` /
-  `DEBIAN_GPG_PASSPHRASE` on the `ppa-signing` environment. Local key
-  file: `~/src/launchpad-ppa-key.asc` (fingerprint
-  `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`, Ronny Falk
-  <ronnyf@icloud.com>). Never commit the private key.
+- **pacman**: done — `pacman-repo.yml`, signed with the single
+  signing key (see "Signing Key" below).
+- **PPA**: done and deployed — `ppa-source.yml`, signed with the
+  same single signing key.
 - **AUR**: prepared, gated. `aur.yml` + `scripts/publish-aur.sh`
   push the release `PKGBUILD`/`.SRCINFO` to
   `ssh://aur@aur.archlinux.org/aic8800-fdrv-dkms.git`. Until AUR
@@ -224,21 +219,27 @@ due to environment protection rules") while `release`/`deb` still succeed —
 release published, pacman repo stale. Settings → Environments → github-pages →
 deployment branches and tags needs `branch: main` **and** `tag: v*`.
 
-## Repo Signing Key
+## Signing Key
 
-`aic8800-key.asc` (public) + `github-pages` env secrets `REPO_SIGNING_KEY`,
-`REPO_SIGNING_PASSPHRASE`. **Expires 2028-12-26**. Renew months ahead: after expiry publish and
-every user's `pacman -Syu` fail, and users need `pacman-key --delete` before
-re-importing.
+One GPG keypair signs everything: the pacman repository database and
+packages, and the PPA source uploads. No per-destination keys.
 
-Renew (same fingerprint):
-1. `gpg --quick-set-expire <fpr> 2y && gpg --quick-set-expire <fpr> 2y '*'`
-2. `gpg --armor --export <fpr> > aic8800-key.asc`
-3. `gpg --armor --export-secret-keys <fpr> | gh secret set REPO_SIGNING_KEY --env github-pages`
-4. Update expiry date here and in `README.md`; merge, run `pacman-repo.yml`.
+- Fingerprint `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`,
+  `Ronny Falk <ronnyf@icloud.com>`, **no expiry**.
+- Public key: `aic8800-key.asc` (committed). Private key: local file
+  `~/src/launchpad-ppa-key.asc` (never commit) and repo secrets
+  `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`. The workflows fall back to the
+  legacy environment secrets (`REPO_SIGNING_*` on `github-pages`,
+  `DEBIAN_GPG_*` on `ppa-signing`) only until the new pair is set;
+  delete the legacy secrets once both workflows use the new pair.
 
-Rotate (new key): steps 2-4, plus passphrase secret and fingerprint in
-`README.md`. Users must re-import either way; announce in release notes.
+Rotate (new key):
+1. `gpg --armor --export <fpr> > aic8800-key.asc`
+2. `gh secret set GPG_PRIVATE_KEY < ~/src/launchpad-ppa-key.asc` and
+   `gh secret set GPG_PASSPHRASE` (enter the passphrase).
+3. Update the fingerprint in `README.md`; merge, run `pacman-repo.yml`.
+   Pacman users must `pacman-key --delete` the old key and re-import;
+   announce in release notes.
 
 Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
 PRs touching the publish files.

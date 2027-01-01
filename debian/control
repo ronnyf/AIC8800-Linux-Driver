@@ -1,0 +1,16 @@
+Source: aic8800-fdrv-dkms
+Section: kernel
+Priority: optional
+Maintainer: Ronny F. <ronnyf@icloud.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Homepage: https://github.com/ronnyf/AIC8800-Linux-Driver
+Rules-Requires-Root: no
+
+Package: aic8800-fdrv-dkms
+Architecture: all
+Depends: ${misc:Depends}, dkms
+Recommends: eject, linux-headers-generic
+Description: AIC8800 USB Wi-Fi driver - DKMS source package
+ Builds the aic_load_fw and aic8800_fdrv kernel modules via DKMS,
+ rebuilding automatically when kernel headers are installed or updated.
