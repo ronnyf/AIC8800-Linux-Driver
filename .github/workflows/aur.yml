@@ -1,0 +1,85 @@
+name: Publish to AUR
+
+# Called by release.yml once the release (and its PKGBUILD/.SRCINFO
+# assets) exists. Manual dispatch re-pushes an existing release.
+# Until an AUR account exists (signups were closed) and the
+# AUR_SSH_PRIVATE_KEY secret is set, this job notices and skips
+# instead of failing the release.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, e.g. v6.5.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish aic8800-fdrv-dkms to AUR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Resolve version
+        id: version
+        run: |
+          TAG="${{ inputs.tag }}"
+          VERSION="${TAG#v}"
+          if [ -n "${{ inputs.version }}" ] && [ "$VERSION" != "${{ inputs.version }}" ]; then
+            echo "::error::inputs.version ${{ inputs.version }} does not match tag ${TAG}"
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Skip until AUR access is configured
+        id: gate
+        env:
+          AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$AUR_KEY" ]; then
+            echo "::notice title=AUR skipped::AUR_SSH_PRIVATE_KEY not set; create an AUR account, register a key, and add the secret to enable publishing"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download release PKGBUILD and .SRCINFO
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ steps.version.outputs.tag }}" \
+            -R "${GITHUB_REPOSITORY}" -p PKGBUILD -p .SRCINFO
+          grep -E '^(pkgname|pkgver|pkgrel|sha256sums)=' PKGBUILD
+
+      - name: Set up AUR SSH key
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$AUR_KEY" > ~/.ssh/aur_key
+          ssh-keyscan -t ed25519,rsa aur.archlinux.org >> ~/.ssh/known_hosts
+          ssh-add ~/.ssh/aur_key
+          rm ~/.ssh/aur_key
+
+      - name: Publish to AUR
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          sh scripts/publish-aur.sh \
+            ssh://aur@aur.archlinux.org/aic8800-fdrv-dkms.git \
+            "${{ steps.version.outputs.version }}" PKGBUILD .SRCINFO

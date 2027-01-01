@@ -1,0 +1,115 @@
+name: Publish to COPR
+
+# Called by release.yml after the release exists. Builds the SRPM from
+# the release tarball and uploads it to the COPR project. Skips (does
+# not fail) until a COPR account exists and the COPR_TOKEN secret is
+# set. The plain .rpm is attached to the release by the fedora job
+# regardless, so users are not blocked on COPR.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build, e.g. v6.5.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build SRPM and upload to COPR
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Skip until COPR access is configured
+        id: gate
+        env:
+          COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
+        run: |
+          if [ -z "$COPR_TOKEN" ]; then
+            echo "::notice title=COPR skipped::COPR_TOKEN not set; create a COPR account and add the secret to enable publishing"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install build tools
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          dnf install -y --setopt=install_weak_deps=False git rpm-build gh
+          dnf install -y --setopt=install_weak_deps=False copr-cli \
+            || pip install --user copr-cli
+          export PATH="$HOME/.local/bin:$PATH"
+          command -v copr-cli >/dev/null || { echo 'copr-cli not available'; exit 1; }
+
+      - name: Check out repository
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Resolve version
+        id: version
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          TAG="${{ inputs.tag }}"
+          VERSION="${TAG#v}"
+          if [ -n "${{ inputs.version }}" ] && [ "$VERSION" != "${{ inputs.version }}" ]; then
+            echo "::error::inputs.version ${{ inputs.version }} does not match tag ${TAG}"
+            exit 1
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            PKGVER="${VERSION%-*}"; PKGREL="${VERSION##*-}"
+          else
+            PKGVER="$VERSION"; PKGREL=1
+          fi
+          {
+            echo "tag=${TAG}"; echo "version=${VERSION}"
+            echo "pkgver=${PKGVER}"; echo "pkgrel=${PKGREL}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download the release source tarball
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ steps.version.outputs.tag }}" \
+            -R "${GITHUB_REPOSITORY}" -p 'AIC8800-Linux-Driver-*.tar.gz'
+          ls -lh ./*.tar.gz
+
+      - name: Build SRPM
+        id: srpm
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          sh scripts/build-rpm.sh AIC8800-Linux-Driver-*.tar.gz \
+            "${{ steps.version.outputs.pkgver }}" \
+            "${{ steps.version.outputs.pkgrel }}" > /tmp/rpm-out.txt
+          cat /tmp/rpm-out.txt
+          grep '^srpm=' /tmp/rpm-out.txt >> "$GITHUB_OUTPUT"
+
+      - name: Upload SRPM to COPR
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
+          COPR_USERNAME: ${{ secrets.COPR_USERNAME }}
+          COPR_PROJECT: ${{ secrets.COPR_PROJECT }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          USER="${COPR_USERNAME:-ronnyf}"
+          PROJECT="${COPR_PROJECT:-aic8800}"
+          mkdir -p ~/.config
+          printf '[%s]\nlogin = %s\ntoken = %s\n' "$USER" "$USER" "$COPR_TOKEN" > ~/.config/copr
+          # Ignore "already exists": a re-run must still upload.
+          copr-cli create "${USER}/${PROJECT}" --description \
+            "AIC8800 (D80/DC/DW) USB WiFi driver - DKMS source package" \
+            --instructions "sudo dnf copr enable ${USER}/${PROJECT}" || true
+          copr-cli build "${USER}/${PROJECT}" "${{ steps.srpm.outputs.srpm }}" \
+            --chroot fedora-44-x86_64

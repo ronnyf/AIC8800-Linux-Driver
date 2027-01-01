@@ -34,6 +34,21 @@ Run the two key commands above and replace `SigLevel = Optional TrustAll` with `
 
 The key expires 2028-12-26. Run the key commands again after a renewal or rotation. If the old key already expired, first run `sudo pacman-key --delete 959B98E20B0CDAC58A2148E300D629B5FB194F39`.
 
+## Fedora
+
+Download the `.rpm` from the [latest release](https://github.com/ronnyf/AIC8800-Linux-Driver/releases/latest) (no repository, updates are manual), with `kernel-devel` for your kernel installed:
+
+```bash
+sudo dnf install kernel-devel
+sudo dnf install aic8800-fdrv-dkms-<version>-<release>.noarch.rpm
+```
+
+When the COPR build is available: `sudo dnf copr enable ronnyf/aic8800`, then `sudo dnf install aic8800-fdrv-dkms`.
+
+## AUR
+
+Publishing to the AUR is prepared but pending AUR account signups reopening. Until then, install from the `PKGBUILD` attached to a [release](https://github.com/ronnyf/AIC8800-Linux-Driver/releases/latest) with `makepkg -si` (see Arch above).
+
 ## Debian / Ubuntu
 
 Download the `.deb` from the [latest release](https://github.com/ronnyf/AIC8800-Linux-Driver/releases/latest) (no apt repository, updates are manual):

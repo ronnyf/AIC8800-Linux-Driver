@@ -209,6 +209,85 @@ jobs:
             If the kernel headers are installed afterwards, run `sudo dkms autoinstall`.
           files: ${{ steps.deb.outputs.deb }}
 
+  # Fedora: same tarball as the deb job, built as a noarch DKMS-source
+  # RPM. No kernel headers needed; dkms builds on the installer's machine.
+  fedora:
+    name: Build Fedora package
+    needs: release
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install build tools
+        run: dnf install -y --setopt=install_weak_deps=False git rpm-build gh
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Download the release source tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ github.ref_name }}" -R "${GITHUB_REPOSITORY}" \
+            -p 'AIC8800-Linux-Driver-*.tar.gz'
+          ls -lh ./*.tar.gz
+
+      - name: Build RPM
+        id: rpm
+        run: |
+          # pkgrel is not an output of the release job; recompute from the tag.
+          TAG="${GITHUB_REF_NAME#v}"
+          PKGREL=1
+          [[ "$TAG" == *-* ]] && PKGREL="${TAG##*-}"
+          sh scripts/build-rpm.sh AIC8800-Linux-Driver-*.tar.gz \
+            "${{ needs.release.outputs.pkgver }}" "$PKGREL" > /tmp/rpm-out.txt
+          cat /tmp/rpm-out.txt
+          grep '^rpm=' /tmp/rpm-out.txt >> "$GITHUB_OUTPUT"
+
+      - name: Append the RPM to the release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: ${{ github.ref_name }}
+          append_body: true
+          body: |
+
+            ## Install on Fedora
+
+            ```bash
+            sudo dnf install ${{ steps.rpm.outputs.rpm }}
+            ```
+
+            DKMS rebuilds on every kernel update. Install `kernel-devel`
+            for your kernel first if it is not already present. A COPR
+            build is published when available:
+            `sudo dnf copr enable ronnyf/aic8800`.
+          files: ${{ steps.rpm.outputs.rpm }}
+
+  # AUR and COPR both skip gracefully until their accounts/secrets exist;
+  # see aur.yml and copr.yml. They run after the release so the PKGBUILD
+  # and tarball assets they consume already exist.
+  aur:
+    name: Publish to AUR
+    needs: release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/aur.yml
+    with:
+      tag: ${{ github.ref_name }}
+      version: ${{ needs.release.outputs.version }}
+    secrets: inherit
+
+  copr:
+    name: Publish to COPR
+    needs: release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/copr.yml
+    with:
+      tag: ${{ github.ref_name }}
+      version: ${{ needs.release.outputs.version }}
+    secrets: inherit
+
   # Runs only after the release exists, since the repository is built from
   # release assets. Using needs: rather than a workflow_run trigger keeps the
   # ordering explicit instead of racing release creation.

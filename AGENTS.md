@@ -143,6 +143,39 @@ dmesg | tail -20
 **USB**: `CONFIG_USB_SUPPORT=y`, interfaces: `usb_host.c`, `aicwf_usb.c`  
 **Firmware**: `/lib/firmware/aic8800D80/` (Linux) or `/vendor/etc/firmware` (Android), source files in `fw/aic8800D80/`
 
+## Release deployments
+
+Tagging `v*` runs `release.yml`, which builds the pacman package and
+`.deb`, then fans out: `publish-repo` (pacman repo on Pages, signed),
+`fedora` (RPM attached to the release), `aur` and `copr` (see below).
+The `.deb` job and `fedora` job both build from the release tarball,
+so all artifacts ship byte-identical source.
+
+- **pacman**: done — `pacman-repo.yml`, signing key in the
+  `github-pages` environment (`REPO_SIGNING_KEY`,
+  `REPO_SIGNING_PASSPHRASE`).
+- **PPA**: done and deployed — `ppa-source.yml` (branch
+  `packaging/ppa-deployment-test`), secrets `DEBIAN_GPG_KEY` /
+  `DEBIAN_GPG_PASSPHRASE` on the `ppa-signing` environment. Local key
+  file: `~/src/launchpad-ppa-key.asc` (fingerprint
+  `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`, Ronny Falk
+  <ronnyf@icloud.com>). Never commit the private key.
+- **AUR**: prepared, gated. `aur.yml` + `scripts/publish-aur.sh`
+  push the release `PKGBUILD`/`.SRCINFO` to
+  `ssh://aur@aur.archlinux.org/aic8800-fdrv-dkms.git`. Until AUR
+  signups reopen and an account + SSH key exist, the job notices and
+  skips. To enable: register an SSH key on the AUR account, then add
+  repo secret `AUR_SSH_PRIVATE_KEY` (private key). Re-run via
+  `workflow_dispatch` on `aur.yml` with the release tag.
+  `scripts/test-aur.sh` (CI: `test-aur.yml`) tests the push script
+  against a local bare repo.
+- **Fedora**: `aic8800-fdrv-dkms.spec` + `scripts/build-rpm.sh`
+  build a noarch DKMS-source RPM (no kernel headers needed) and
+  attach it to the release — no keys required. `copr.yml` uploads
+  the SRPM to COPR project `aic8800` (fedora-44-x86_64) but skips
+  until repo secret `COPR_TOKEN` is set (optional `COPR_USERNAME`,
+  `COPR_PROJECT`, defaulting to `ronnyf` / `aic8800`).
+
 ## DKMS & Packaging
 
 **DKMS**: Automatically rebuilds modules on kernel updates.  

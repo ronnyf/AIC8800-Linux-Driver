@@ -1,0 +1,20 @@
+name: AUR publish test
+
+on:
+  pull_request:
+    paths:
+      - scripts/publish-aur.sh
+      - scripts/test-aur.sh
+      - .github/workflows/aur.yml
+      - .github/workflows/test-aur.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test AUR publish script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: sh scripts/test-aur.sh
