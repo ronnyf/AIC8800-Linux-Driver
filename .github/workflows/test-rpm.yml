@@ -37,8 +37,8 @@ jobs:
             cp tools/aic.rules "_stage/${D}/tools/"
             cp dkms.conf LICENSE README.md "_stage/${D}/"
             for d in aic_load_fw aic8800_fdrv; do
-              printf '#define RWNX_VERS_REV "test-%s"\n#define RWNX_VERS_MOD "%s"\n#define RWNX_VERS_BANNER "test"\n#define RELEASE_DATE "test"\n' \
-                "$v" "${v%-*}" > "_stage/${D}/drivers/aic8800/${d}/rwnx_version_gen.h"
+              printf '#define RWNX_VERS_REV "test-%s"\n#define RWNX_VERS_MOD "%s"\n#define RWNX_VERS_BANNER "test-%s"\n#define RELEASE_DATE "test"\n' \
+                "$v" "${v%-*}" "$v" > "_stage/${D}/drivers/aic8800/${d}/rwnx_version_gen.h"
             done
             tar -czf "${D}.tar.gz" -C _stage "${D}"
           done
