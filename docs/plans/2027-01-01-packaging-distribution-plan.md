@@ -9,7 +9,7 @@
 realistic for an out-of-tree DKMS driver, with one signing key, one
 release process, and a maintenance load a single maintainer can carry.
 
-**Last updated:** 2027-01-01 (PR #180 head `0b139dd`, review fixes).
+**Last updated:** 2027-01-01 (PR #180 head `7c441ac`, review fixes).
 
 ---
 
@@ -73,8 +73,8 @@ is ours to earn.
   and packages, PPA source uploads. Fingerprint
   `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`
   (`Ronny Falk <ronnyf@icloud.com>`, **no expiry**). Public key:
-  `aic8800-key.asc`. Private key: `~/src/launchpad-ppa-key.asc` +
-  repo secrets `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`.
+  `aic8800-key.asc`. Private key: repo secrets `GPG_PRIVATE_KEY` /
+  `GPG_PASSPHRASE` plus an offline backup; never commit it.
 - The old pacman key (`959B98E2…`, retired before its 2028-12-26
   expiry) is no longer used; the README tells existing users to
   delete and re-import.
@@ -106,7 +106,7 @@ is ours to earn.
 
 ## Pending (external blocker / awaiting event)
 
-- [ ] PR #180 merged — ready signal posted for head `9aac263`
+- [ ] PR #180 merged — ready signal posted for head `7c441ac`
 - [ ] AUR account signups reopen → register account, add SSH key,
       set `AUR_SSH_PRIVATE_KEY`, dispatch `aur.yml` for the latest tag
 - [ ] First tag after merge: verify Fedora RPM build in CI and the
@@ -166,8 +166,8 @@ is ours to earn.
   `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`, update the fingerprint in
   `README.md`, announce in release notes. Pacman users must delete
   the old key and re-import; Launchpad users re-upload the key.
-- Never commit the private key; `~/src/launchpad-ppa-key.asc` is the
-  only local copy besides the GitHub secret.
+- Never commit the private key; keep only an offline backup besides
+  the GitHub secret.
 
 ### AUR (once published)
 

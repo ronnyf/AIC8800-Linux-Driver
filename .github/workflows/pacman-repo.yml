@@ -199,6 +199,10 @@ jobs:
               <code>pacman -Syu</code> fails until you run the two commands above.
               Also replace <code>SigLevel = Optional TrustAll</code> with the line
               shown.</p>
+            <p><strong>Signing key changed?</strong> If you trusted the
+              previous key (<code>959B98E20B0CDAC58A2148E300D629B5FB194F39</code>),
+              run <code>sudo pacman-key --delete 959B98E20B0CDAC58A2148E300D629B5FB194F39</code>
+              first, then the two commands above.</p>
 
             <h2>Install</h2>
           <pre>sudo pacman -Sy ${REPO_NAME}/aic8800-fdrv-dkms</pre>
