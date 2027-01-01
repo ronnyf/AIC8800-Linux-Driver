@@ -9,7 +9,7 @@
 realistic for an out-of-tree DKMS driver, with one signing key, one
 release process, and a maintenance load a single maintainer can carry.
 
-**Last updated:** 2027-01-01 (PR #180, head `9aac263`).
+**Last updated:** 2027-01-01 (PR #180 head `0b139dd`, review fixes).
 
 ---
 
@@ -75,11 +75,13 @@ is ours to earn.
   (`Ronny Falk <ronnyf@icloud.com>`, **no expiry**). Public key:
   `aic8800-key.asc`. Private key: `~/src/launchpad-ppa-key.asc` +
   repo secrets `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE`.
-- The old expiring pacman key (`959B98E2…`, expired 2028-12-26) is
-  retired; the README tells existing users to delete and re-import.
-- AUR and COPR do not use GPG: AUR needs an SSH key, COPR an API token.
-- All destinations build from the same release tarball in
-  `release.yml`, so every artifact ships byte-identical source.
+- The old pacman key (`959B98E2…`, retired before its 2028-12-26
+  expiry) is no longer used; the README tells existing users to
+  delete and re-import.
+- AUR needs an SSH key; COPR needs a `COPR_CONFIG` secret.
+- Release assets (pacman package, `.deb`, RPM) build from the
+  release tarball, and the PPA source package is that tarball
+  renamed as `.orig.tar.gz`, so all of them ship the same source.
 
 ---
 
@@ -88,15 +90,17 @@ is ours to earn.
 - [x] pacman binary repo on GitHub Pages, signed, smoke-tested
       (`pacman-repo.yml`, `scripts/test-pacman-repo.sh`)
 - [x] `.deb` attached to every release (`release.yml` `deb` job,
-      `scripts/build-deb.sh`)
+      `debian/` via `dpkg-buildpackage`)
 - [x] PPA source uploads deployed and verified
       (`ppa-source.yml`, `debian/`)
-- [x] AUR publish workflow prepared and gated on
+- [ ] AUR publish workflow prepared and gated on
       `AUR_SSH_PRIVATE_KEY` (`aur.yml`, `scripts/publish-aur.sh`,
-      `scripts/test-aur.sh`) — PR #180
-- [x] Fedora RPM workflow prepared (`aic8800-fdrv-dkms.spec`,
-      `scripts/build-rpm.sh`) and COPR upload gated on `COPR_TOKEN`
-      (`copr.yml`) — PR #180
+      `scripts/test-aur.sh`) — PR #180; first real push pending
+      AUR signups reopening
+- [ ] Fedora RPM workflow prepared (`aic8800-fdrv-dkms.spec`,
+      `scripts/build-rpm.sh`, `test-rpm.yml`) and COPR upload gated
+      on `COPR_CONFIG` (`copr.yml`) — PR #180; first real build
+      pending a tag
 - [x] Signing unified on one keypair; `GPG_PRIVATE_KEY` /
       `GPG_PASSPHRASE` repo secrets set — PR #180
 
@@ -108,8 +112,9 @@ is ours to earn.
 - [ ] First tag after merge: verify Fedora RPM build in CI and the
       pacman repo re-signed with the unified key; then delete legacy
       `REPO_SIGNING_*` / `DEBIAN_GPG_*` environment secrets
-- [ ] COPR account → set `COPR_TOKEN` (optional `COPR_USERNAME` /
-      `COPR_PROJECT`); dispatch `copr.yml` for the latest tag
+- [ ] COPR account → set `COPR_CONFIG` (optional repo variables
+      `COPR_USERNAME` / `COPR_PROJECT`); dispatch `copr.yml` for
+      the latest tag
 - [ ] Re-check this doc after each release: are all channels green?
 
 ## Open (decisions / work)
@@ -136,7 +141,8 @@ is ours to earn.
 
 1. Push `v<version>`; `release.yml` builds pacman pkg, `.deb`, RPM,
    publishes the Pages repo, and pushes AUR/COPR when their secrets
-   exist. Nothing else to run by hand.
+   exist. Check Launchpad mail for rejections — `dput` exits 0
+   even when Launchpad refuses an upload by email.
 2. Confirm the release job and `publish-repo` are green; spot-check
    the pacman repo URL serves the new `.db.sig`.
 3. If a channel is gated (no secret yet), record it in this doc under

@@ -183,8 +183,9 @@ jobs:
             <h1>AIC8800 Linux driver</h1>
             <p>USB WiFi 6 (fullmac) driver for AIC8800 chips, shipped as a
               DKMS source package. Install it via the pacman repository
-              below, the AUR, COPR, or a PPA &mdash; all built from the
-              same <a href="https://github.com/${GITHUB_REPOSITORY}/releases">release tarball</a>.</p>
+              below, or from a
+              <a href="https://github.com/${GITHUB_REPOSITORY}/releases">release</a>.
+              More install options are listed further down.</p>
 
             <h2>Add the repository</h2>
             <p>Append to <code>/etc/pacman.conf</code>:</p>
@@ -216,9 +217,7 @@ jobs:
             <p>Download the <code>.rpm</code> from a
               <a href="https://github.com/${GITHUB_REPOSITORY}/releases">release</a>
               and install it with <code>sudo dnf install</code> (install
-              <code>kernel-devel</code> first). When the COPR build is
-              available: <code>sudo dnf copr enable ronnyf/aic8800</code>,
-              then <code>sudo dnf install aic8800-fdrv-dkms</code>.</p>
+              <code>kernel-devel</code> first).</p>
             <h3>Debian / Ubuntu</h3>
             <p>Download the <code>.deb</code> from a
               <a href="https://github.com/${GITHUB_REPOSITORY}/releases">release</a>,
