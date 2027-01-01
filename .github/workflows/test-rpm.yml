@@ -29,7 +29,6 @@ jobs:
       - name: Stage release tarballs
         run: |
           for v in 6.5.0-1 6.5.0-2 6.5.1-1; do
-            BASE=${v%-*}; REL=${v##*-}
             D="AIC8800-Linux-Driver-${v}"
             mkdir -p "_stage/${D}/drivers/aic8800" "_stage/${D}/fw" "_stage/${D}/tools"
             cp -r drivers/aic8800/aic_load_fw drivers/aic8800/aic8800_fdrv "_stage/${D}/drivers/aic8800/"
@@ -37,6 +36,10 @@ jobs:
             cp -r fw/aic8800D80 "_stage/${D}/fw/"
             cp tools/aic.rules "_stage/${D}/tools/"
             cp dkms.conf LICENSE README.md "_stage/${D}/"
+            for d in aic_load_fw aic8800_fdrv; do
+              printf '#define RWNX_VERS_REV "test-%s"\n#define RWNX_VERS_MOD "%s"\n#define RWNX_VERS_BANNER "test"\n#define RELEASE_DATE "test"\n' \
+                "$v" "${v%-*}" > "_stage/${D}/drivers/aic8800/${d}/rwnx_version_gen.h"
+            done
             tar -czf "${D}.tar.gz" -C _stage "${D}"
           done
           rm -rf _stage
@@ -54,15 +57,31 @@ jobs:
       - name: Install and upgrade
         run: |
           set -e
+          k=$(ls /usr/src/kernels | head -1)
+          mkdir -p "/lib/modules/$k"
+          ln -sfn "/usr/src/kernels/$k" "/lib/modules/$k/build"
+          check() { # <upstream> <tarball-marker>
+            if ! dkms status | grep -q "aic8800-fdrv-dkms/$1.*installed"; then
+              echo "FAIL: $1 not installed"; dkms status; exit 1
+            fi
+            if dkms status | grep -q broken; then
+              echo 'FAIL: dkms status reports broken'; dkms status; exit 1
+            fi
+            ko=$(find /lib/modules -name 'aic8800_fdrv.ko*' | head -1)
+            [ -n "$ko" ] || { echo 'FAIL: no built aic8800_fdrv.ko'; exit 1; }
+            case "$ko" in
+              *.xz) xz -dc "$ko" | strings | grep -q "test-$2" || { echo "FAIL: built module is not $2"; exit 1; } ;;
+              *) strings "$ko" | grep -q "test-$2" || { echo "FAIL: built module is not $2"; exit 1; } ;;
+            esac
+          }
           dnf install -y --setopt=install_weak_deps=False ./aic8800-fdrv-dkms-6.5.0-1.*.noarch.rpm
-          dkms status | grep 'aic8800-fdrv-dkms/6.5.0'
-          ! dkms status | grep -q broken
+          check 6.5.0 6.5.0-1
           dnf upgrade -y --setopt=install_weak_deps=False ./aic8800-fdrv-dkms-6.5.0-2.*.noarch.rpm
-          dkms status | grep 'aic8800-fdrv-dkms/6.5.0'
-          ! dkms status | grep -q broken
+          check 6.5.0 6.5.0-2
           dnf upgrade -y --setopt=install_weak_deps=False ./aic8800-fdrv-dkms-6.5.1-1.*.noarch.rpm
-          dkms status | grep 'aic8800-fdrv-dkms/6.5.1'
-          ! dkms status | grep -q broken
+          check 6.5.1 6.5.1-1
           dnf remove -y aic8800-fdrv-dkms
-          ! dkms status | grep -q aic8800-fdrv-dkms
+          if dkms status | grep -q aic8800-fdrv-dkms; then
+            echo 'FAIL: dkms entry left after erase'; dkms status; exit 1
+          fi
           echo 'PASS install, roll upgrade, version upgrade, erase'

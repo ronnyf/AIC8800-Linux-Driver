@@ -104,7 +104,6 @@ jobs:
           cp -a debian "$PKGDIR/"
           sed -i -e "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms (${DEB_VERSION})/" \
             -e "1s/ unstable;/ ${DISTRIBUTION};/" \
-            -e "s/@UPSTREAM_VERSION@/${UPSTREAM}/g" \
             "$PKGDIR/debian/changelog"
           dpkg-source -b "$PKGDIR"
           cd "$PKGDIR"

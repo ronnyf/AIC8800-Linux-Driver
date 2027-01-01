@@ -207,7 +207,7 @@ in the tree needs bumping first.
 
 `.github/workflows/release.yml` derives everything from the tag:
 - `pkgver`/`pkgrel` → `sed`-patched into `PKGBUILD` before `makepkg`
-- Debian version (upstream `+<pkgrel>` for rolls, `-1` suffix) → stamped into `debian/changelog`; `debian/rules` sets `PACKAGE_VERSION` from it (baseline only)
+- Debian version (upstream `+<pkgrel>` for rolls, `-1` suffix) → stamped into `debian/changelog`; `debian/rules` sets `PACKAGE_VERSION` from it (upstream version, e.g. `6.5.0+2`)
 - `rwnx_version_gen.h` (both modules) → regenerated; `RWNX_VERS_MOD` is the
   baseline, `RWNX_VERS_BANNER`/`RELEASE_DATE` carry the full version
 
@@ -241,7 +241,7 @@ Rotate (new key):
 
 Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
 PRs touching the publish files. Fedora RPM install/upgrade test:
-`scripts/test-rpm.yml` (fedora container, builds two rolls + one
+`.github/workflows/test-rpm.yml` (fedora container, builds two rolls + one
 bump, installs and upgrades).
 
 `.deb` install/upgrade test: `scripts/test-deb.sh` (disposable Debian container);
