@@ -170,7 +170,7 @@ jobs:
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>AIC8800 pacman repository</title>
+            <title>AIC8800 Linux driver</title>
             <style>
               body { font-family: system-ui, sans-serif; max-width: 46rem;
                      margin: 3rem auto; padding: 0 1rem; line-height: 1.6; }
@@ -180,10 +180,11 @@ jobs:
             </style>
           </head>
           <body>
-            <h1>AIC8800 pacman repository</h1>
-            <p>DKMS packages of the
-              <a href="https://github.com/${GITHUB_REPOSITORY}">AIC8800 Linux driver</a>
-              for Arch Linux and CachyOS.</p>
+            <h1>AIC8800 Linux driver</h1>
+            <p>USB WiFi 6 (fullmac) driver for AIC8800 chips, shipped as a
+              DKMS source package. Install it via the pacman repository
+              below, the AUR, COPR, or a PPA &mdash; all built from the
+              same <a href="https://github.com/${GITHUB_REPOSITORY}/releases">release tarball</a>.</p>
 
             <h2>Add the repository</h2>
             <p>Append to <code>/etc/pacman.conf</code>:</p>
@@ -205,9 +206,32 @@ jobs:
               <code>linux-lts-headers</code> or <code>linux-zen-headers</code>.
               DKMS then rebuilds the modules on every kernel update.</p>
 
+            <h2>Other ways to install</h2>
+            <h3>AUR (Arch Linux / CachyOS)</h3>
+            <p>Publishing to the AUR is prepared but pending AUR account
+              signups reopening. Until then, build from the
+              <a href="https://github.com/${GITHUB_REPOSITORY}/releases">PKGBUILD</a>
+              attached to a release with <code>makepkg -si</code>.</p>
+            <h3>Fedora</h3>
+            <p>Download the <code>.rpm</code> from a
+              <a href="https://github.com/${GITHUB_REPOSITORY}/releases">release</a>
+              and install it with <code>sudo dnf install</code> (install
+              <code>kernel-devel</code> first). When the COPR build is
+              available: <code>sudo dnf copr enable ronnyf/aic8800</code>,
+              then <code>sudo dnf install aic8800-fdrv-dkms</code>.</p>
+            <h3>Debian / Ubuntu</h3>
+            <p>Download the <code>.deb</code> from a
+              <a href="https://github.com/${GITHUB_REPOSITORY}/releases">release</a>,
+              or use the PPA <code>ppa:ronnyf/aic8800-wifi</code>
+              (Ubuntu noble):</p>
+          <pre>sudo add-apt-repository ppa:ronnyf/aic8800-wifi
+          sudo apt update
+          sudo apt install aic8800-fdrv-dkms</pre>
+
             <h2>A note on signing</h2>
             <p>Packages and the repository database are PGP signed with the key
-              above (fingerprint <code>${KEY_FPR}</code>).
+              above (fingerprint <code>${KEY_FPR}</code>), the same key
+              that signs the PPA source uploads.
               <code>DatabaseRequired</code> makes pacman reject an unsigned
               database. Note that a
               signature does not prove who runs the pipeline: it only means
