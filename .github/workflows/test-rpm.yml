@@ -81,7 +81,7 @@ jobs:
           dnf upgrade -y --setopt=install_weak_deps=False ./aic8800-fdrv-dkms-6.5.1-1.*.noarch.rpm
           check 6.5.1 6.5.1-1
           dnf remove -y aic8800-fdrv-dkms
-          if dkms status | grep -q aic8800-fdrv-dkms; then
-            echo 'FAIL: dkms entry left after erase'; dkms status; exit 1
+          if [ -n "$(ls /var/lib/dkms/aic8800-fdrv-dkms 2>/dev/null)" ]; then
+            echo 'FAIL: dkms entry left after erase'; ls /var/lib/dkms/aic8800-fdrv-dkms; exit 1
           fi
           echo 'PASS install, roll upgrade, version upgrade, erase'
