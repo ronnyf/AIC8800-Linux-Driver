@@ -19,7 +19,7 @@ build_deb() { # <deb-version> <upstream-version>
     cp tools/aic.rules _stage/tools/
     cp dkms.conf LICENSE README.md _stage/
     cp -a debian _stage/
-    sed -i "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms $1/" \
+    sed -i "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms ($1)/" \
         _stage/debian/changelog
     (cd _stage && dpkg-buildpackage -b -us -uc >/dev/null)
 }

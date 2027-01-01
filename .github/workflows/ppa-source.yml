@@ -102,7 +102,7 @@ jobs:
           tar -xzf "$TARBALL" -C "$PKGDIR" --strip-components=1
           mv "$TARBALL" "aic8800-fdrv-dkms_${UPSTREAM}.orig.tar.gz"
           cp -a debian "$PKGDIR/"
-          sed -i -e "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms ${DEB_VERSION}/" \
+          sed -i -e "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms (${DEB_VERSION})/" \
             -e "1s/ unstable;/ ${DISTRIBUTION};/" \
             -e "s/@UPSTREAM_VERSION@/${UPSTREAM}/g" \
             "$PKGDIR/debian/changelog"

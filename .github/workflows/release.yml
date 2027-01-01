@@ -196,7 +196,7 @@ jobs:
           SRC=$(find . -maxdepth 1 -type d -name 'AIC8800-Linux-Driver-*' | head -1)
           [ -n "$SRC" ] || { echo "ERROR: tarball did not unpack"; exit 1; }
           cp -a debian "$SRC/"
-          sed -i "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms ${DEB_VERSION}/" \
+          sed -i "1s/^aic8800-fdrv-dkms ([^)]*)/aic8800-fdrv-dkms (${DEB_VERSION})/" \
             "$SRC/debian/changelog"
           (cd "$SRC" && dpkg-buildpackage -b -us -uc)
           dpkg-deb -I "aic8800-fdrv-dkms_${DEB_VERSION}_all.deb"
