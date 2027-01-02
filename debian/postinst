@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+N=aic8800-fdrv-dkms
+V=@UPSTREAM_VERSION@
+
+case "$1" in
+  configure|abort-upgrade|abort-remove|abort-deconfigure)
+    dkms add -m "$N" -v "$V" 2>/dev/null || true
+    fail=0
+    for kdir in /lib/modules/*/build; do
+      [ -e "$kdir" ] || continue
+      dkms install -m "$N" -v "$V" -k "$(basename "$(dirname "$kdir")")" --force || fail=1
+    done
+    [ "$fail" = 0 ]
+    ;;
+esac
+
+#DEBHELPER#

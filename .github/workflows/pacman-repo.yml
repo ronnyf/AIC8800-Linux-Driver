@@ -75,11 +75,11 @@ jobs:
 
       - name: Prepare signing key
         env:
-          KEY: ${{ secrets.REPO_SIGNING_KEY }}
-          PASSPHRASE: ${{ secrets.REPO_SIGNING_PASSPHRASE }}
+          KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           if [ -z "$KEY" ] || [ -z "$PASSPHRASE" ]; then
-            echo "::error title=Signing key::REPO_SIGNING_KEY / REPO_SIGNING_PASSPHRASE missing on the github-pages environment"
+            echo "::error title=Signing key::GPG_PRIVATE_KEY / GPG_PASSPHRASE missing"
             exit 1
           fi
           # Never print: masking misses multi-line keys

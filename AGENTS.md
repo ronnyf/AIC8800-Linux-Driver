@@ -143,6 +143,35 @@ dmesg | tail -20
 **USB**: `CONFIG_USB_SUPPORT=y`, interfaces: `usb_host.c`, `aicwf_usb.c`  
 **Firmware**: `/lib/firmware/aic8800D80/` (Linux) or `/vendor/etc/firmware` (Android), source files in `fw/aic8800D80/`
 
+## Release deployments
+
+Tagging `v*` runs `release.yml`, which builds the pacman package and
+`.deb`, then fans out: `publish-repo` (pacman repo on Pages, signed),
+`fedora` (RPM attached to the release), `aur` and `copr` (see below).
+All fan-out jobs build from the release tarball, so they ship
+byte-identical source.
+
+- **pacman**: done — `pacman-repo.yml`, signed with the single
+  signing key (see "Signing Key" below).
+- **PPA**: done and deployed — `ppa-source.yml`, signed with the
+  same single signing key.
+- **AUR**: prepared, gated. `aur.yml` + `scripts/publish-aur.sh`
+  push the release `PKGBUILD`/`.SRCINFO` to
+  `ssh://aur@aur.archlinux.org/aic8800-fdrv-dkms.git`. Until AUR
+  signups reopen and an account + SSH key exist, the job notices and
+  skips. To enable: register an SSH key on the AUR account, then add
+  repo secret `AUR_SSH_PRIVATE_KEY` (private key). Re-run via
+  `workflow_dispatch` on `aur.yml` with the release tag.
+  `scripts/test-aur.sh` (CI: `test-aur.yml`) tests the push script
+  against a local bare repo.
+- **Fedora**: `aic8800-fdrv-dkms.spec` + `scripts/build-rpm.sh`
+  build a noarch DKMS-source RPM (no kernel headers needed) and
+  attach it to the release — no keys required. `copr.yml` uploads
+  the SRPM to COPR project `aic8800` (fedora-44/45-x86_64) but skips
+  until repo secret `COPR_CONFIG` (the whole `~/.config/copr` file
+  from COPR's API access page) is set; optional repo variables
+  `COPR_USERNAME` / `COPR_PROJECT` default to `ronnyf` / `aic8800`.
+
 ## DKMS & Packaging
 
 **DKMS**: Automatically rebuilds modules on kernel updates.  
@@ -178,7 +207,7 @@ in the tree needs bumping first.
 
 `.github/workflows/release.yml` derives everything from the tag:
 - `pkgver`/`pkgrel` → `sed`-patched into `PKGBUILD` before `makepkg`
-- `PACKAGE_VERSION` → `scripts/build-deb.sh` patches it into the `.deb`'s `dkms.conf` (baseline only)
+- Debian version (upstream `+<pkgrel>` for rolls, `-1` suffix) → stamped into `debian/changelog`; `debian/rules` sets `PACKAGE_VERSION` from it (upstream version, e.g. `6.5.0+2`)
 - `rwnx_version_gen.h` (both modules) → regenerated; `RWNX_VERS_MOD` is the
   baseline, `RWNX_VERS_BANNER`/`RELEASE_DATE` carry the full version
 
@@ -191,24 +220,29 @@ due to environment protection rules") while `release`/`deb` still succeed —
 release published, pacman repo stale. Settings → Environments → github-pages →
 deployment branches and tags needs `branch: main` **and** `tag: v*`.
 
-## Repo Signing Key
+## Signing Key
 
-`aic8800-key.asc` (public) + `github-pages` env secrets `REPO_SIGNING_KEY`,
-`REPO_SIGNING_PASSPHRASE`. **Expires 2028-12-26**. Renew months ahead: after expiry publish and
-every user's `pacman -Syu` fail, and users need `pacman-key --delete` before
-re-importing.
+One GPG keypair signs everything: the pacman repository database and
+packages, and the PPA source uploads. No per-destination keys.
 
-Renew (same fingerprint):
-1. `gpg --quick-set-expire <fpr> 2y && gpg --quick-set-expire <fpr> 2y '*'`
-2. `gpg --armor --export <fpr> > aic8800-key.asc`
-3. `gpg --armor --export-secret-keys <fpr> | gh secret set REPO_SIGNING_KEY --env github-pages`
-4. Update expiry date here and in `README.md`; merge, run `pacman-repo.yml`.
+- Fingerprint `8C8C4BA084CF93285D839396CAB94EF85B5B83E7`,
+  `Ronny Falk <ronnyf@icloud.com>`, **no expiry**.
+- Public key: `aic8800-key.asc` (committed). Private key: repo secrets
+  `GPG_PRIVATE_KEY` / `GPG_PASSPHRASE` only; never commit a private key.
 
-Rotate (new key): steps 2-4, plus passphrase secret and fingerprint in
-`README.md`. Users must re-import either way; announce in release notes.
+Rotate (new key):
+1. `gpg --armor --export <fpr> > aic8800-key.asc`
+2. `gpg --armor --export-secret-keys <fpr> | gh secret set GPG_PRIVATE_KEY`
+   and `gh secret set GPG_PASSPHRASE` (enter the passphrase).
+3. Register the new public key with Launchpad.
+4. Update the fingerprint in `README.md`; merge, run `pacman-repo.yml`.
+   Pacman users must `pacman-key --delete` the old key and re-import;
+   announce in release notes.
 
 Test publish workflow (Docker, gpg): `scripts/test-pacman-repo.sh`; CI runs it on
-PRs touching the publish files.
+PRs touching the publish files. Fedora RPM install/upgrade test:
+`.github/workflows/test-rpm.yml` (fedora container, builds two rolls + one
+bump, installs and upgrades).
 
 `.deb` install/upgrade test: `scripts/test-deb.sh` (disposable Debian container);
 CI runs it on PRs touching the `.deb` files.
